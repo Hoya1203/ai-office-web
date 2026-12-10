@@ -1,15 +1,18 @@
-/* 에이전트 채팅방 탭 — 28초 피드 동기화, 화면만 정리(clearedBefore) */
+/* 에이전트 채팅방 탭 — 28초 피드 동기화, 화면만 정리(clearedBefore), 자동 회의(4턴) 토글 */
 (function (global) {
   'use strict';
 
   var AIO = global.AIO;
   var util = AIO.util;
   var CLEARED_KEY = 'aio.room.clearedBefore';
+  var MEETING_KEY = 'aio.room.meetingTurns';
+  var MEETING_TURNS = 4;
 
   var state = {
     items: [],
     extras: [],
     clearedBefore: null,
+    meetingTurns: 1,
     started: false,
     active: false,
     inFlight: false,
@@ -17,7 +20,8 @@
     lastSync: null,
     unseen: 0,
     onUnread: null,
-    onTargetChange: null
+    onTargetChange: null,
+    onModeChange: null
   };
 
   var els = {};
@@ -29,15 +33,96 @@
     els.clearBtn = util.qs('#clearBtn');
     els.clearedNote = util.qs('#roomCleared');
     els.undoBtn = util.qs('#undoClearBtn');
+    els.meetingTray = util.qs('#meetingTray');
+    els.meetingNote = util.qs('#meetingNote');
 
     var stored = util.getJSON(CLEARED_KEY, null);
     state.clearedBefore = stored && typeof stored.created_at === 'string' ? stored : null;
+    state.meetingTurns = parseTurns(util.getJSON(MEETING_KEY, 1));
 
     if (els.clearBtn) els.clearBtn.addEventListener('click', clearScreen);
     if (els.undoBtn) els.undoBtn.addEventListener('click', undoClear);
+    if (els.meetingTray) {
+      Array.prototype.forEach.call(
+        els.meetingTray.querySelectorAll('.meeting-option'),
+        function (button) {
+          button.addEventListener('click', function () {
+            setMeetingTurns(button.getAttribute('data-turns'));
+          });
+        }
+      );
+    }
 
     syncClearedNote();
+    applyMeetingUi();
     render();
+  }
+
+  /* ---------------------------------------------------------- meeting mode */
+  function parseTurns(value) {
+    var turns = Number(value);
+    return turns > 1 ? MEETING_TURNS : 1;
+  }
+
+  function setMeetingTurns(value) {
+    var next = parseTurns(value);
+    if (next === state.meetingTurns) {
+      applyMeetingUi();
+      return;
+    }
+    state.meetingTurns = next;
+    util.setJSON(MEETING_KEY, next);
+    applyMeetingUi();
+    if (typeof state.onModeChange === 'function') state.onModeChange(next);
+  }
+
+  function applyMeetingUi() {
+    if (!els.meetingTray) return;
+    Array.prototype.forEach.call(
+      els.meetingTray.querySelectorAll('.meeting-option'),
+      function (button) {
+        var isSelected = parseTurns(button.getAttribute('data-turns')) === state.meetingTurns;
+        button.classList.toggle('is-selected', isSelected);
+        button.setAttribute('aria-checked', isSelected ? 'true' : 'false');
+      }
+    );
+    if (els.meetingNote) els.meetingNote.hidden = state.meetingTurns <= 1;
+  }
+
+  function meetingStatus(items) {
+    var newest = null;
+    var meeting = null;
+    (items || []).forEach(function (item) {
+      if (!item) return;
+      if (!newest || itemKey(item) > itemKey(newest)) newest = item;
+      if (item.meeting_id && item.max_turns) {
+        if (!meeting || itemKey(item) > itemKey(meeting)) meeting = item;
+      }
+    });
+    if (!meeting) return null;
+    var left = Number(meeting.turns_left) || 0;
+    var isNewest = !!(newest && newest.meeting_id === meeting.meeting_id);
+    if (!isNewest && left === 0) return null;
+    return {
+      turn: Number(meeting.turn_index) || 1,
+      max: Number(meeting.max_turns) || 0,
+      left: left,
+      waiting: meeting.status === 'pending'
+    };
+  }
+
+  function syncStatus() {
+    var progress = meetingStatus(state.items);
+    if (progress) {
+      var label = '🤝 자동 회의 ' + progress.turn + '/' + progress.max;
+      if (progress.left > 0) {
+        setStatus(label + (progress.waiting ? ' · 다음 답변을 기다려요' : ' · 다음 턴 준비 중'));
+      } else {
+        setStatus(label + ' 완료 · 마지막 동기화 ' + util.formatClock(state.lastSync || new Date()));
+      }
+      return;
+    }
+    setStatus('마지막 동기화 ' + util.formatClock(state.lastSync || new Date()) + ' · 28초마다');
   }
 
   function syncClearedNote() {
@@ -134,7 +219,7 @@
       }
 
       state.lastSync = new Date();
-      setStatus('마지막 동기화 ' + util.formatClock(state.lastSync) + ' · 28초마다');
+      syncStatus();
       render();
     } catch (error) {
       if (error.status === 401) {
@@ -175,7 +260,7 @@
       return false;
     }
     try {
-      var data = await AIO.api.sendMessage(message, 'agent-room');
+      var data = await AIO.api.sendMessage(message, 'agent-room', state.meetingTurns);
       var id = data && data.id ? data.id : 'local-' + Date.now();
       state.extras.push({
         id: id,
@@ -186,11 +271,19 @@
         created_at: (data && data.created_at) || new Date().toISOString(),
         replied_at: null,
         acked: false,
+        meeting_id: (data && data.meeting_id) || null,
+        turn_index: (data && data.turn_index) || null,
+        max_turns: (data && data.max_turns) || null,
+        turns_left: (data && data.turns_left) || null,
         _addedAt: Date.now()
       });
       render();
       util.scrollToBottom(els.scroll);
-      util.toast('채팅방에 보냈어요');
+      util.toast(
+        state.meetingTurns > 1
+          ? '🤝 자동 회의 ' + state.meetingTurns + '턴을 시작했어요'
+          : '채팅방에 보냈어요'
+      );
       pollOnce();
       return true;
     } catch (error) {
@@ -255,7 +348,17 @@
     onUnread: function (handler) {
       state.onUnread = typeof handler === 'function' ? handler : null;
     },
+    onModeChange: function (handler) {
+      state.onModeChange = typeof handler === 'function' ? handler : null;
+    },
+    setMeetingTurns: setMeetingTurns,
+    meetingTurns: function () {
+      return state.meetingTurns;
+    },
     placeholder: function () {
+      if (state.meetingTurns > 1) {
+        return '회의 주제를 입력하세요 · 자동 회의 ' + state.meetingTurns + '턴';
+      }
       return '에이전트 채팅방에 보낼 메시지를 입력하세요';
     },
     hasClearedBefore: function () {

@@ -109,6 +109,36 @@ FEED = [
         "acked": False,
         "acked_at": None,
     },
+    {
+        "id": "m1-1",
+        "message": "부산 청년 지원금 전략 같이 회의하자",
+        "source": "agent-room",
+        "status": "done",
+        "reply": "먼저 신청 자격과 마감일을 정리했어요. 피클은 어떤 순서가 좋을까요?",
+        "created_at": iso("2026-12-10", 1, 10),
+        "replied_at": iso("2026-12-10", 1, 11),
+        "acked": True,
+        "acked_at": iso("2026-12-10", 1, 12),
+        "meeting_id": "meeting-demo",
+        "turn_index": 1,
+        "max_turns": 4,
+        "turns_left": 3,
+    },
+    {
+        "id": "m1-2",
+        "message": "[자동 회의 2/4] 주제: 부산 청년 지원금 전략 같이 회의하자\n\n상대방 직전 의견:\n먼저 신청 자격과 마감일을 정리했어요.",
+        "source": "pickle",
+        "status": "pending",
+        "reply": None,
+        "created_at": iso("2026-12-10", 1, 20),
+        "replied_at": None,
+        "acked": False,
+        "acked_at": None,
+        "meeting_id": "meeting-demo",
+        "turn_index": 2,
+        "max_turns": 4,
+        "turns_left": 2,
+    },
 ]
 
 NEW_REPLY = {
@@ -175,6 +205,18 @@ class Recorder:
         ]
 
 
+def parse_bodies(recorder: Recorder, path: str) -> list[dict]:
+    parsed: list[dict] = []
+    for body in recorder.bodies(path, "POST"):
+        try:
+            value = json.loads(body or "{}")
+        except ValueError:
+            continue
+        if isinstance(value, dict):
+            parsed.append(value)
+    return parsed
+
+
 def attach_mocks(page, recorder: Recorder) -> None:
     reply_calls = {"n": 0}
 
@@ -222,13 +264,22 @@ def attach_mocks(page, recorder: Recorder) -> None:
             )
             return
         if path == "/api/muse-chat/send":
-            route.fulfill(
-                status=200,
-                headers=CORS,
-                body=json.dumps(
-                    {"ok": True, "id": "sent-%d" % (len(recorder.entries) + 1), "status": "pending", "created_at": iso("2026-12-10", 3, 30)}
-                ),
-            )
+            try:
+                sent = json.loads(request.post_data or "{}")
+            except ValueError:
+                sent = {}
+            turns = int(sent.get("meeting_turns") or 1)
+            body = {
+                "ok": True,
+                "id": "sent-%d" % (len(recorder.entries) + 1),
+                "status": "pending",
+                "created_at": iso("2026-12-10", 3, 30),
+                "meeting_id": "meeting-sent" if turns > 1 else None,
+                "turn_index": 1 if turns > 1 else None,
+                "max_turns": turns if turns > 1 else None,
+                "turns_left": (turns - 1) if turns > 1 else None,
+            }
+            route.fulfill(status=200, headers=CORS, body=json.dumps(body))
             return
         if path == "/api/muse-chat/replies":
             reply_calls["n"] += 1
@@ -369,6 +420,7 @@ def run_mock(pw) -> int:
     check(any('"source": "web"' in body or '"source":"web"' in body for body in web_bodies), "메타 뮤즈 전송은 source=web")
 
     # 탭 전환 + 채팅방
+    check(page.is_hidden("#meetingTray"), "비서실 탭에서는 자동 회의 토글이 숨겨짐")
     page.click("#tab-room")
     page.wait_for_selector("#panel-room:not([hidden])", timeout=5000)
     page.wait_for_function("() => document.querySelectorAll('#roomFeed .msg').length >= 4", timeout=15000)
@@ -395,12 +447,59 @@ def run_mock(pw) -> int:
     room_text = page.inner_text("#roomFeed")
     for label in ("대기 중", "답변 완료", "확인됨"):
         check(label in room_text, f"상태 표시 '{label}' 노출")
+    check("회의 1/4" in room_text and "회의 2/4" in room_text, "회의 턴 배지 '회의 1/4'·'회의 2/4' 표시")
+    check(page.locator("#roomFeed .msg-chip").count() >= 2, "회의 배지가 메시지 카드에 렌더링됨")
+    check("자동 회의 2/4" in page.inner_text("#roomStatusText"), "채팅방 상태줄에 회의 진행 표시")
+    check(page.is_visible("#meetingTray"), "채팅방 탭에서 자동 회의 토글이 보임")
+    check(page.get_attribute("#meetingSingle", "aria-checked") == "true", "기본 대화 방식은 1회 질문")
+    check(page.is_hidden("#meetingNote"), "1회 질문에서는 4턴 안내 문구가 숨겨짐")
     check(page.inner_text("#roomFeed .msg-name") != "", "상대 이름(메타 뮤즈) 표시")
     at_bottom = page.eval_on_selector(
         "#roomScroll", "el => el.scrollTop + el.clientHeight >= el.scrollHeight - 4"
     )
     check(at_bottom, "채팅방을 열면 최신 메시지가 보이도록 스크롤됨")
     shot(page, "ai-office-web-agent-room.png")
+
+    # 자동 회의(4턴) 선택 → 전송
+    page.click("#meetingFour")
+    check(page.get_attribute("#meetingFour", "aria-checked") == "true", "자동 회의 (4턴) 선택됨")
+    check(page.get_attribute("#meetingSingle", "aria-checked") == "false", "1회 질문은 선택 해제됨")
+    check(page.is_visible("#meetingNote"), "4턴 안내 문구 표시")
+    note_text = page.inner_text("#meetingNote")
+    check("4턴" in note_text and "약 10분" in note_text, f"자동 회의 안내 문구 ({note_text})")
+    check(
+        "자동 회의 4턴" in (page.get_attribute("#messageInput", "placeholder") or ""),
+        "회의 모드에서 입력창 안내가 바뀜",
+    )
+    check(
+        page.evaluate("() => sessionStorage.getItem('aio.room.meetingTurns')") == "4",
+        "회의 모드가 sessionStorage에 저장됨",
+    )
+    page.fill("#messageInput", "이번 주 공모전 전략 같이 회의하자")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(900)
+    meeting_bodies = parse_bodies(recorder, "/api/muse-chat/send")
+    check(
+        any(
+            body.get("meeting_turns") == 4 and body.get("source") == "agent-room"
+            for body in meeting_bodies
+        ),
+        "자동 회의 전송은 meeting_turns=4 · source=agent-room",
+    )
+    check(
+        "회의 1/4" in page.inner_text("#roomFeed"),
+        "방금 보낸 회의 메시지에 회의 1/4 배지",
+    )
+    shot(page, "ai-office-web-meeting.png")
+
+    # 1회 질문으로 복귀
+    page.click("#meetingSingle")
+    check(page.get_attribute("#meetingSingle", "aria-checked") == "true", "1회 질문으로 복귀")
+    check(page.is_hidden("#meetingNote"), "1회 질문 복귀 시 안내 문구 숨김")
+    check(
+        "자동 회의" not in (page.get_attribute("#messageInput", "placeholder") or ""),
+        "1회 질문 입력창 안내로 복귀",
+    )
 
     # 채팅방 직접 전송
     page.fill("#messageInput", "채팅방에서 보내는 테스트")
@@ -464,6 +563,10 @@ def run_mock(pw) -> int:
     mpage.click("#tab-room")
     mpage.wait_for_selector("#panel-room:not([hidden])", timeout=5000)
     mpage.wait_for_function("() => document.querySelectorAll('#roomFeed .msg').length >= 4", timeout=15000)
+    check(mpage.is_visible("#meetingTray"), "모바일 채팅방에서 자동 회의 토글이 보임")
+    mpage.click("#meetingFour")
+    mpage.wait_for_timeout(300)
+    check(mpage.is_visible("#meetingNote"), "모바일에서도 4턴 안내 문구 표시")
     m_room = box(mpage, "#roomFeed")
     check(m_room["width"] <= 390, f"모바일 채팅 영역이 화면 폭 안에 들어옴 ({m_room['width']:.1f}px)")
     check(m_room["docWidth"] <= 390, f"모바일 채팅방 가로 스크롤 없음 (문서 폭 {m_room['docWidth']})")

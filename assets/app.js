@@ -471,6 +471,9 @@
     AIO.office.onTargetChange(function () {
       updateComposer();
     });
+    AIO.room.onModeChange(function () {
+      updateComposer();
+    });
   }
 
   /* ---------------------------------------------------------- visibility */

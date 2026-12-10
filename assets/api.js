@@ -152,10 +152,13 @@
     return request('/api/auth/me', { timeoutMs: 30000 });
   }
 
-  function sendMessage(message, source) {
+  function sendMessage(message, source, meetingTurns) {
+    var turns = Number(meetingTurns) || 1;
+    if (turns < 1) turns = 1;
+    if (turns > 6) turns = 6;
     return request('/api/muse-chat/send', {
       method: 'POST',
-      body: { message: message, source: source || 'web' }
+      body: { message: message, source: source || 'web', meeting_turns: turns }
     });
   }
 

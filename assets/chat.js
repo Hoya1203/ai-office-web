@@ -51,14 +51,28 @@
     return meta;
   }
 
+  function meetingChip(entry) {
+    var max = Number(entry && entry.max_turns);
+    var turn = Number(entry && entry.turn_index);
+    if (!entry || !entry.meeting_id || !(max >= 2) || !(turn >= 1)) return null;
+    return util.el('span', 'msg-chip', '회의 ' + turn + '/' + max);
+  }
+
+  /* 이름과 회의 배지를 한 줄에 둡니다. */
+  function tagsRow(entry, nameText) {
+    var row = util.el('div', 'msg-tags');
+    if (nameText) row.appendChild(util.el('span', 'msg-name', nameText));
+    var chip = meetingChip(entry);
+    if (chip) row.appendChild(chip);
+    return row.childNodes.length ? row : null;
+  }
+
   function mineMessage(entry, created, opts) {
     var row = util.el('div', 'msg msg--me');
     row.setAttribute('data-id', entry.id || '');
     var content = util.el('div', 'msg-content');
-    if (opts.showTarget) {
-      var agent = agentFor(entry.source);
-      content.appendChild(util.el('span', 'msg-name', agent.name + '에게'));
-    }
+    var tags = tagsRow(entry, opts.showTarget ? agentFor(entry.source).name + '에게' : '');
+    if (tags) content.appendChild(tags);
     content.appendChild(util.el('div', 'bubble bubble--me', entry.message || ''));
     row.appendChild(content);
     row.appendChild(metaBlock(created, entry));
@@ -72,7 +86,7 @@
     row.setAttribute('data-id', entry.id ? entry.id + '-reply' : '-reply');
     row.appendChild(util.el('div', 'msg-avatar msg-avatar--' + agent.key, agent.emoji));
     var content = util.el('div', 'msg-content');
-    content.appendChild(util.el('span', 'msg-name', agent.name));
+    content.appendChild(tagsRow(entry, agent.name));
     content.appendChild(util.el('div', 'bubble bubble--them', entry.reply || ''));
     row.appendChild(content);
     row.appendChild(metaBlock(replied, null));
@@ -127,6 +141,7 @@
     statusText: statusText,
     render: render,
     sortKey: sortKey,
-    emptyState: emptyState
+    emptyState: emptyState,
+    meetingChip: meetingChip
   };
 })(window);

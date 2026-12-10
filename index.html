@@ -106,6 +106,17 @@
           </button>
         </div>
         <p class="target-note" id="targetNote">메타 뮤즈가 25초마다 새 지시를 확인하고 답변해요.</p>
+        <div class="meeting-tray" id="meetingTray" role="radiogroup" aria-label="대화 방식">
+          <button type="button" class="meeting-option is-selected" id="meetingSingle" role="radio" aria-checked="true" data-turns="1">
+            <span class="meeting-emoji" aria-hidden="true">💬</span>
+            <span class="meeting-label">1회 질문</span>
+          </button>
+          <button type="button" class="meeting-option" id="meetingFour" role="radio" aria-checked="false" data-turns="4">
+            <span class="meeting-emoji" aria-hidden="true">🤝</span>
+            <span class="meeting-label">자동 회의 (4턴)</span>
+          </button>
+        </div>
+        <p class="meeting-note" id="meetingNote" hidden>뮤즈와 피클이 4턴 번갈아 회의 후 자동 종료 (약 10분 소요)</p>
         <form class="composer-form" id="composerForm" autocomplete="off">
           <div class="composer-field">
             <label class="sr-only" for="messageInput">보낼 메시지</label>
