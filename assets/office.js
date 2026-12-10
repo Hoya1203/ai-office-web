@@ -107,7 +107,7 @@
     });
     if (els.note) {
       els.note.textContent = state.target === 'pickle'
-        ? '피클AI는 아직 직접 연동 전이에요. 보낸 지시는 릴레이 큐(source=pickle)에 쌓이고 답변은 이 화면에 표시돼요.'
+        ? '피클AI가 5분마다 릴레이 큐(source=pickle)를 확인해 답변해요. (새 지시가 없을 땐 조용히 대기해요)'
         : '메타 뮤즈가 25초마다 새 지시를 확인하고 답변해요.';
     }
   }

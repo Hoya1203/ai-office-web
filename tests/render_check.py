@@ -350,7 +350,7 @@ def run_mock(pw) -> int:
     page.click(".target--pickle")
     check(page.get_attribute(".target--pickle", "aria-checked") == "true", "피클AI 선택 시 aria-checked 전환")
     check(page.get_attribute(".target--muse", "aria-checked") == "false", "메타 뮤즈는 선택 해제됨")
-    check("source=pickle" in page.inner_text("#targetNote"), "피클AI 선택 시 연동 전 안내 표시")
+    check("5분마다" in page.inner_text("#targetNote"), "피클AI 선택 시 5분 자동 확인 안내 표시")
 
     # 피클AI 앞으로 보내기 (source=pickle)
     page.fill("#messageInput", "피클 잔액 확인해줘")
