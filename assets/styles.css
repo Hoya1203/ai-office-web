@@ -317,6 +317,35 @@ button { cursor: pointer; }
   flex: none;
 }
 
+/* 채팅방 참여자 3인 (나 · 피클AI · 메타 뮤즈) */
+.room-people {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  flex-wrap: wrap;
+}
+
+.room-people .person {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 2px 8px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.5;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+
+.room-people .person--me { background: #fff8cc; border-color: #f3e27a; color: #7a6400; }
+.room-people .person--pickle { background: var(--pickle-soft); border-color: #d3efdb; color: var(--pickle-ink); }
+.room-people .person--muse { background: var(--muse-soft); border-color: #e0d8ff; color: var(--muse-ink); }
+
 .status-pill[data-state="ok"] .status-dot { background: var(--ok); }
 .status-pill[data-state="checking"] .status-dot { background: var(--warn); animation: pulse 1.1s ease-in-out infinite; }
 .status-pill[data-state="error"] .status-dot { background: var(--err); }
@@ -398,6 +427,13 @@ button { cursor: pointer; }
 
 .msg-avatar--muse { background: var(--muse-soft); }
 .msg-avatar--pickle { background: var(--pickle-soft); }
+.msg-avatar--me {
+  background: #fff2b0;
+  color: #7a6400;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
 
 .msg-content {
   display: flex;
@@ -415,6 +451,10 @@ button { cursor: pointer; }
   color: var(--ink-2);
   padding-left: 2px;
 }
+
+.msg-name--me { color: var(--ink-3); }
+.msg-name--pickle { color: var(--pickle-ink); }
+.msg-name--muse { color: var(--muse-ink); }
 
 /* 회의 턴 배지: 예) 회의 1/4 */
 .msg-tags {
@@ -464,6 +504,60 @@ button { cursor: pointer; }
   color: var(--ink);
   border-top-left-radius: 5px;
   box-shadow: 0 1px 2px rgba(17, 24, 39, 0.06);
+}
+
+/* 피클AI — 연한 민트 */
+.bubble--pickle {
+  background: #e9f8ee;
+  border: 1px solid #d2efdb;
+  box-shadow: 0 1px 2px rgba(35, 122, 51, 0.06);
+}
+
+/* 메타 뮤즈 — 연한 연보라 */
+.bubble--muse {
+  background: #f6f3ff;
+  border: 1px solid #e6dfff;
+  box-shadow: 0 1px 2px rgba(75, 62, 201, 0.06);
+}
+
+/* 자동 회의 2턴 이후 중계문 — 가운데 한 줄 시스템 배지 */
+.relay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 2px;
+}
+
+.relay-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  max-width: 100%;
+  padding: 3px 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.78);
+  color: var(--ink-3);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.55;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.relay-pill--pickle { border-color: #d2efdb; background: rgba(233, 248, 238, 0.85); color: var(--pickle-ink); }
+.relay-pill--muse { border-color: #e6dfff; background: rgba(246, 243, 255, 0.85); color: var(--muse-ink); }
+
+.relay-icon { font-size: 11px; line-height: 1; }
+.relay-text { overflow: hidden; text-overflow: ellipsis; }
+.relay-time {
+  font-size: 10.5px;
+  color: var(--ink-3);
+  font-variant-numeric: tabular-nums;
+  flex: none;
 }
 
 .msg-meta {
@@ -682,6 +776,54 @@ button { cursor: pointer; }
 }
 
 .meeting-note[hidden] { display: none; }
+
+/* 자동 회의 턴 수 선택 (4·6·8턴) */
+.turn-pills {
+  display: none;
+  align-items: center;
+  gap: 6px;
+  margin-top: 6px;
+  padding: 0 2px;
+}
+
+.app[data-tab="room"] .turn-pills:not([hidden]) { display: flex; }
+
+.turn-pills[hidden] { display: none !important; }
+
+.turn-pills-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-3);
+  margin-right: 2px;
+  flex: none;
+}
+
+.turn-pill {
+  flex: none;
+  padding: 4px 12px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink-2);
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1.4;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.turn-pill:hover { border-color: var(--muse); color: var(--muse-ink); }
+
+.turn-pill.is-selected {
+  background: var(--muse-soft);
+  border-color: var(--muse);
+  color: var(--muse-ink);
+  font-weight: 700;
+}
+
+.turn-pill:focus-visible {
+  outline: 2px solid var(--muse);
+  outline-offset: 2px;
+}
 
 .composer-form { margin-top: 8px; }
 
@@ -945,6 +1087,11 @@ button { cursor: pointer; }
   .panel-heading h1 { font-size: 16px; }
   .panel-sub { font-size: 11.5px; }
   .status-pill { font-size: 10.5px; padding: 4px 8px; max-width: 46%; }
+  .room-people { gap: 4px; margin-top: 5px; }
+  .room-people .person { font-size: 10px; padding: 1px 7px; }
+  .relay-pill { font-size: 10.5px; padding: 3px 8px; }
+  .turn-pill { padding: 4px 10px; font-size: 11px; }
+  .msg-name { font-size: 11.5px; }
   .thread { padding: 16px 12px 20px; }
   .msg { gap: 7px; }
   .msg-avatar { width: 30px; height: 30px; border-radius: 10px; font-size: 15px; }

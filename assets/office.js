@@ -129,7 +129,13 @@
       created_at: item.created_at || new Date().toISOString(),
       replied_at: item.replied_at || null,
       acked: !!item.acked,
-      acked_at: item.acked_at || null
+      acked_at: item.acked_at || null,
+      /* 자동 회의 중계 턴도 말풍선이 아니라 시스템 배지로 그리려면 이 값들이 필요합니다. */
+      meeting_id: item.meeting_id || null,
+      topic: typeof item.topic === 'string' ? item.topic : null,
+      turn_index: typeof item.turn_index === 'number' ? item.turn_index : null,
+      max_turns: typeof item.max_turns === 'number' ? item.max_turns : null,
+      turns_left: typeof item.turns_left === 'number' ? item.turns_left : null
     };
   }
 

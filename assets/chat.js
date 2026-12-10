@@ -1,4 +1,10 @@
-/* 말풍선 렌더러 — 두 탭이 함께 씁니다. (텍스트는 textContent로만 넣습니다) */
+/* 말풍선 렌더러 — 두 탭이 함께 씁니다. (텍스트는 textContent로만 넣습니다)
+   세 사람을 확실히 구분합니다.
+   · 나          → 오른쪽 노란 말풍선 + '나' 아바타
+   · 피클AI      → 왼쪽 🥒 아바타 + 연한 민트 말풍선
+   · 메타 뮤즈   → 왼쪽 🎧 아바타 + 연한 연보라 말풍선
+   자동 회의 2턴 이후의 중계문([자동 회의 n/m] 주제: …)은 사용자 말풍선이 아니라
+   가운데 한 줄 시스템 배지('회의 2/4 · 피클AI에게 전달 중')로만 보여 줍니다. */
 (function (global) {
   'use strict';
 
@@ -6,12 +12,40 @@
   var util = AIO.util;
 
   var AGENTS = {
+    me: { key: 'me', name: '나', emoji: '나' },
     muse: { key: 'muse', name: '메타 뮤즈', emoji: '🎧' },
     pickle: { key: 'pickle', name: '피클AI', emoji: '🥒' }
   };
 
+  /* 서버가 다음 AI에게 넘길 때 붙이는 머리말 (1턴 원문에 붙어 있어도 떼어 냅니다) */
+  var RELAY_PREFIX = /^\[\s*자동 회의\s*\d+\s*\/\s*\d+\s*\]\s*(?:주제\s*[:：]\s*)?/;
+
   function agentFor(source) {
     return source === 'pickle' ? AGENTS.pickle : AGENTS.muse;
+  }
+
+  /* 자동 회의 턴 번호 (일반 메시지는 0) */
+  function meetingTurn(entry) {
+    if (!entry || !entry.meeting_id) return 0;
+    var max = Number(entry.max_turns);
+    var turn = Number(entry.turn_index);
+    if (!(max >= 2) || !(turn >= 1)) return 0;
+    return turn;
+  }
+
+  /* 2턴부터는 사용자가 쓴 글이 아니라 다음 AI에게 넘기는 시스템 중계문입니다. */
+  function isRelayTurn(entry) {
+    return meetingTurn(entry) >= 2;
+  }
+
+  function stripRelayPrefix(text) {
+    return String(text === undefined || text === null ? '' : text).replace(RELAY_PREFIX, '');
+  }
+
+  function topicOf(entry) {
+    if (!entry) return '';
+    var topic = typeof entry.topic === 'string' ? entry.topic.trim() : '';
+    return topic || stripRelayPrefix(entry.message).trim();
   }
 
   function sortKey(entry) {
@@ -36,6 +70,13 @@
     return 'msg-status--done';
   }
 
+  function relayStatusText(entry) {
+    if (!entry) return '전달';
+    if (entry.status === 'failed') return '전달 실패';
+    if (entry.status === 'pending' || entry.status === 'sending') return '전달 중';
+    return '전달 완료';
+  }
+
   function daySeparator(date) {
     var wrap = util.el('div', 'day-sep');
     wrap.appendChild(util.el('span', null, util.formatDayLabel(date)));
@@ -52,29 +93,35 @@
   }
 
   function meetingChip(entry) {
-    var max = Number(entry && entry.max_turns);
-    var turn = Number(entry && entry.turn_index);
-    if (!entry || !entry.meeting_id || !(max >= 2) || !(turn >= 1)) return null;
-    return util.el('span', 'msg-chip', '회의 ' + turn + '/' + max);
+    var turn = meetingTurn(entry);
+    if (!turn) return null;
+    return util.el('span', 'msg-chip', '회의 ' + turn + '/' + Number(entry.max_turns));
   }
 
   /* 이름과 회의 배지를 한 줄에 둡니다. */
-  function tagsRow(entry, nameText) {
+  function tagsRow(entry, nameText, nameKey) {
     var row = util.el('div', 'msg-tags');
-    if (nameText) row.appendChild(util.el('span', 'msg-name', nameText));
+    if (nameText) {
+      row.appendChild(util.el('span', 'msg-name' + (nameKey ? ' msg-name--' + nameKey : ''), nameText));
+    }
     var chip = meetingChip(entry);
     if (chip) row.appendChild(chip);
     return row.childNodes.length ? row : null;
   }
 
+  /* 나 — 오른쪽 노란 말풍선. 자동 회의 1턴(주제)도 여기에 들어옵니다. */
   function mineMessage(entry, created, opts) {
     var row = util.el('div', 'msg msg--me');
     row.setAttribute('data-id', entry.id || '');
     var content = util.el('div', 'msg-content');
-    var tags = tagsRow(entry, opts.showTarget ? agentFor(entry.source).name + '에게' : '');
+    var label = opts.showTarget ? agentFor(entry.source).name + '에게' : AGENTS.me.name;
+    var tags = tagsRow(entry, label, opts.showTarget ? agentFor(entry.source).key : 'me');
     if (tags) content.appendChild(tags);
-    content.appendChild(util.el('div', 'bubble bubble--me', entry.message || ''));
+    content.appendChild(util.el('div', 'bubble bubble--me', stripRelayPrefix(entry.message)));
     row.appendChild(content);
+    var avatar = util.el('div', 'msg-avatar msg-avatar--me', AGENTS.me.emoji);
+    avatar.setAttribute('aria-hidden', 'true');
+    row.appendChild(avatar);
     row.appendChild(metaBlock(created, entry));
     return row;
   }
@@ -84,12 +131,39 @@
     var replied = util.parseDate(entry.replied_at);
     var row = util.el('div', 'msg msg--them');
     row.setAttribute('data-id', entry.id ? entry.id + '-reply' : '-reply');
-    row.appendChild(util.el('div', 'msg-avatar msg-avatar--' + agent.key, agent.emoji));
+    var avatar = util.el('div', 'msg-avatar msg-avatar--' + agent.key, agent.emoji);
+    avatar.setAttribute('aria-hidden', 'true');
+    row.appendChild(avatar);
     var content = util.el('div', 'msg-content');
-    content.appendChild(tagsRow(entry, agent.name));
-    content.appendChild(util.el('div', 'bubble bubble--them', entry.reply || ''));
+    content.appendChild(tagsRow(entry, agent.name, agent.key));
+    content.appendChild(util.el('div', 'bubble bubble--them bubble--' + agent.key, entry.reply || ''));
     row.appendChild(content);
     row.appendChild(metaBlock(replied, null));
+    return row;
+  }
+
+  /* 자동 회의 중계문 — 가운데 정렬 한 줄 배지. 펼치기 없이 간결하게. */
+  function relayBadge(entry, created) {
+    var agent = agentFor(entry.source);
+    var turn = meetingTurn(entry);
+    var max = Number(entry.max_turns) || 0;
+    var row = util.el('div', 'relay');
+    row.setAttribute('data-role', 'relay');
+    if (entry.id) row.setAttribute('data-id', entry.id);
+    var pill = util.el('div', 'relay-pill relay-pill--' + agent.key);
+    pill.appendChild(util.el('span', 'relay-icon', '🤝'));
+    pill.appendChild(
+      util.el(
+        'span',
+        'relay-text',
+        '회의 ' + turn + '/' + max + ' · ' + agent.name + '에게 ' + relayStatusText(entry)
+      )
+    );
+    row.appendChild(pill);
+    var time = created || util.parseDate(entry.created_at);
+    if (time) row.appendChild(util.el('span', 'relay-time', util.formatTime(time)));
+    var topic = topicOf(entry);
+    if (topic) row.setAttribute('title', '주제: ' + topic);
     return row;
   }
 
@@ -129,7 +203,11 @@
         container.appendChild(daySeparator(created));
         lastDay = key;
       }
-      container.appendChild(mineMessage(entry, created, opts));
+      if (isRelayTurn(entry)) {
+        container.appendChild(relayBadge(entry, created));
+      } else {
+        container.appendChild(mineMessage(entry, created, opts));
+      }
       if (entry.reply) container.appendChild(agentMessage(entry, opts));
     });
     return list.length;
@@ -139,6 +217,10 @@
     agents: AGENTS,
     agentFor: agentFor,
     statusText: statusText,
+    relayStatusText: relayStatusText,
+    meetingTurn: meetingTurn,
+    isRelayTurn: isRelayTurn,
+    topicOf: topicOf,
     render: render,
     sortKey: sortKey,
     emptyState: emptyState,

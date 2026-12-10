@@ -65,6 +65,7 @@ def iso(day: str, hh: int, mm: int, ss: int = 0) -> str:
 
 
 FEED = [
+    # 비서실에서 보낸 1회 질문 — 메타 뮤즈 답변
     {
         "id": "f1",
         "message": "오늘 마감인 공모전 세 건 확인해줘",
@@ -76,6 +77,7 @@ FEED = [
         "acked": True,
         "acked_at": iso("2026-12-09", 14, 14),
     },
+    # 채팅방 1회 질문 — 메타 뮤즈 답변 (연보라)
     {
         "id": "f2",
         "message": "오늘 할 일 목록 정리해서 보여줘",
@@ -87,6 +89,7 @@ FEED = [
         "acked": False,
         "acked_at": None,
     },
+    # 피클AI에게 보낸 1회 질문 — 피클 답변 (민트)
     {
         "id": "f3",
         "message": "피클 쪽 잔액도 같이 봐줘",
@@ -98,6 +101,7 @@ FEED = [
         "acked": True,
         "acked_at": iso("2026-12-10", 0, 22),
     },
+    # 아직 답변을 기다리는 1회 질문
     {
         "id": "f4",
         "message": "내일 아침 브리핑 준비해줘",
@@ -109,9 +113,10 @@ FEED = [
         "acked": False,
         "acked_at": None,
     },
+    # 자동 회의 1/4 — 내가 보낸 주제 (서버가 머리말을 붙여도 원문만 보여야 함)
     {
         "id": "m1-1",
-        "message": "부산 청년 지원금 전략 같이 회의하자",
+        "message": "[자동 회의 1/4] 주제: 부산 청년 지원금 전략 같이 회의하자",
         "source": "agent-room",
         "status": "done",
         "reply": "먼저 신청 자격과 마감일을 정리했어요. 피클은 어떤 순서가 좋을까요?",
@@ -120,24 +125,61 @@ FEED = [
         "acked": True,
         "acked_at": iso("2026-12-10", 1, 12),
         "meeting_id": "meeting-demo",
+        "topic": "부산 청년 지원금 전략 같이 회의하자",
         "turn_index": 1,
         "max_turns": 4,
         "turns_left": 3,
     },
+    # 자동 회의 2/4 — 피클에게 넘긴 중계문 + 피클 답변
     {
         "id": "m1-2",
-        "message": "[자동 회의 2/4] 주제: 부산 청년 지원금 전략 같이 회의하자\n\n상대방 직전 의견:\n먼저 신청 자격과 마감일을 정리했어요.",
+        "message": "[자동 회의 2/4] 주제: 부산 청년 지원금 전략 같이 회의하자\n\n상대방 직전 의견:\n먼저 신청 자격과 마감일을 정리했어요.\n\n위 의견에 이어서 답하거나 보완해 주세요.",
+        "source": "pickle",
+        "status": "done",
+        "reply": "자격은 만 19~34세, 부산 6개월 이상 거주가 핵심이에요. 신청은 12월 20일까지예요.",
+        "created_at": iso("2026-12-10", 1, 20),
+        "replied_at": iso("2026-12-10", 1, 25),
+        "acked": True,
+        "acked_at": iso("2026-12-10", 1, 26),
+        "meeting_id": "meeting-demo",
+        "topic": "부산 청년 지원금 전략 같이 회의하자",
+        "turn_index": 2,
+        "max_turns": 4,
+        "turns_left": 2,
+    },
+    # 자동 회의 3/4 — 뮤즈에게 넘긴 중계문 + 뮤즈 답변
+    {
+        "id": "m1-3",
+        "message": "[자동 회의 3/4] 주제: 부산 청년 지원금 전략 같이 회의하자\n\n상대방 직전 의견:\n자격은 만 19~34세, 부산 6개월 이상 거주가 핵심이에요.\n\n위 의견에 이어서 답하거나 보완해 주세요.",
+        "source": "agent-room",
+        "status": "done",
+        "reply": "좋아요. 그럼 서류 준비 순서를 정리해 볼게요.",
+        "created_at": iso("2026-12-10", 1, 30),
+        "replied_at": iso("2026-12-10", 1, 31),
+        "acked": True,
+        "acked_at": iso("2026-12-10", 1, 32),
+        "meeting_id": "meeting-demo",
+        "topic": "부산 청년 지원금 전략 같이 회의하자",
+        "turn_index": 3,
+        "max_turns": 4,
+        "turns_left": 1,
+    },
+    # 자동 회의 4/4 — 피클에게 넘긴 중계문 (아직 대기)
+    {
+        "id": "m1-4",
+        "message": "[자동 회의 4/4] 주제: 부산 청년 지원금 전략 같이 회의하자\n\n상대방 직전 의견:\n좋아요. 그럼 서류 준비 순서를 정리해 볼게요.\n\n위 의견에 이어서 답하거나 보완해 주세요.",
         "source": "pickle",
         "status": "pending",
         "reply": None,
-        "created_at": iso("2026-12-10", 1, 20),
+        "created_at": iso("2026-12-10", 1, 40),
         "replied_at": None,
         "acked": False,
         "acked_at": None,
         "meeting_id": "meeting-demo",
-        "turn_index": 2,
+        "topic": "부산 청년 지원금 전략 같이 회의하자",
+        "turn_index": 4,
         "max_turns": 4,
-        "turns_left": 2,
+        "turns_left": 0,
     },
 ]
 
@@ -318,6 +360,14 @@ def shot(page, name: str) -> Path:
     return path
 
 
+def quiet(page, settle_ms: int = 450) -> None:
+    """토스트와 CSS 전환을 걷어낸 뒤 찍기 위해 잠깐 기다립니다."""
+    page.evaluate(
+        "() => { const t = document.querySelector('#toast'); if (t) t.className = 'toast'; }"
+    )
+    page.wait_for_timeout(settle_ms)
+
+
 def box(page, selector: str) -> dict:
     return page.eval_on_selector(
         selector,
@@ -423,7 +473,7 @@ def run_mock(pw) -> int:
     check(page.is_hidden("#meetingTray"), "비서실 탭에서는 자동 회의 토글이 숨겨짐")
     page.click("#tab-room")
     page.wait_for_selector("#panel-room:not([hidden])", timeout=5000)
-    page.wait_for_function("() => document.querySelectorAll('#roomFeed .msg').length >= 4", timeout=15000)
+    page.wait_for_function("() => document.querySelectorAll('#roomFeed .msg').length >= 5", timeout=15000)
     check(recorder.count("/api/agent-chat/feed") >= 1, "채팅방 탭에서 /api/agent-chat/feed 호출")
 
     room_box = box(page, "#roomFeed")
@@ -432,70 +482,229 @@ def run_mock(pw) -> int:
     right_gap = room_box["pright"] - room_box["right"]
     check(abs(left_gap - right_gap) < 2, f"채팅 영역 중앙 배치 (좌 {left_gap:.1f}px / 우 {right_gap:.1f}px)")
 
+    # ---- 3인 프로필 구분 (나 · 피클AI · 메타 뮤즈)
+    people = page.inner_text("#roomPeople")
+    check(
+        all(name in people for name in ("나", "피클AI", "메타 뮤즈")),
+        f"채팅방 헤더에 참여자 3인 표시 ({people.replace(chr(10), ' / ')})",
+    )
+
     mine_bg = page.eval_on_selector(
         "#roomFeed .bubble--me", "el => getComputedStyle(el).backgroundColor"
     )
     check(mine_bg == "rgb(254, 229, 0)", f"내 말풍선 색 #FEE500 (측정 {mine_bg})")
-    them_bg = page.eval_on_selector(
-        "#roomFeed .bubble--them", "el => getComputedStyle(el).backgroundColor"
+    pickle_bg = page.eval_on_selector(
+        "#roomFeed .bubble--pickle", "el => getComputedStyle(el).backgroundColor"
     )
-    check(them_bg == "rgb(255, 255, 255)", f"상대 말풍선은 흰색 (측정 {them_bg})")
-    check(page.locator("#roomFeed .msg-avatar").count() >= 2, "상대 메시지에 아바타 표시")
+    check(pickle_bg == "rgb(233, 248, 238)", f"피클AI 말풍선은 연한 민트 (측정 {pickle_bg})")
+    muse_bg = page.eval_on_selector(
+        "#roomFeed .bubble--muse", "el => getComputedStyle(el).backgroundColor"
+    )
+    check(muse_bg == "rgb(246, 243, 255)", f"메타 뮤즈 말풍선은 연한 연보라 (측정 {muse_bg})")
+    them_total = page.locator("#roomFeed .bubble--them").count()
+    them_colored = page.locator("#roomFeed .bubble--pickle").count() + page.locator(
+        "#roomFeed .bubble--muse"
+    ).count()
+    check(
+        them_total == them_colored and them_total > 0,
+        f"상대 말풍선은 모두 피클AI/메타 뮤즈 색으로 구분됨 ({them_colored}/{them_total})",
+    )
+
+    names = page.eval_on_selector_all("#roomFeed .msg-name", "els => els.map(el => el.textContent)")
+    check(
+        "나" in names and "피클AI" in names and "메타 뮤즈" in names,
+        f"이름표로 3인 구분 ({sorted(set(names))})",
+    )
+    avatars = page.eval_on_selector_all(
+        "#roomFeed .msg-avatar", "els => els.map(el => el.textContent)"
+    )
+    check(
+        "나" in avatars and "🥒" in avatars and "🎧" in avatars,
+        f"아바타로 3인 구분 ({sorted(set(avatars))})",
+    )
+    sides = page.evaluate(
+        """() => {
+            const feed = document.querySelector('#roomFeed').getBoundingClientRect();
+            const mine = document.querySelector('#roomFeed .msg--me .bubble--me').getBoundingClientRect();
+            const them = document.querySelector('#roomFeed .msg--them .bubble--them').getBoundingClientRect();
+            return {
+                feedCenter: feed.left + feed.width / 2,
+                mineCenter: mine.left + mine.width / 2,
+                themCenter: them.left + them.width / 2
+            };
+        }"""
+    )
+    check(
+        sides["mineCenter"] > sides["feedCenter"] > sides["themCenter"],
+        f"내 말풍선은 오른쪽·에이전트는 왼쪽 (중심 {sides['mineCenter']:.0f} / {sides['feedCenter']:.0f} / {sides['themCenter']:.0f})",
+    )
+
+    # ---- 자동 회의 중계 턴은 노란 말풍선이 아니라 가운데 시스템 배지
+    relays = page.eval_on_selector_all("#roomFeed .relay", "els => els.map(el => el.textContent)")
+    check(len(relays) == 3, f"중계 턴 3건이 시스템 배지로 표시됨 (측정 {len(relays)}건)")
+    check(
+        any("회의 2/4 · 피클AI에게 전달 완료" in text for text in relays),
+        "2/4 중계 배지 '피클AI에게 전달 완료'",
+    )
+    check(
+        any("회의 3/4 · 메타 뮤즈에게 전달 완료" in text for text in relays),
+        "3/4 중계 배지 '메타 뮤즈에게 전달 완료'",
+    )
+    check(
+        any("회의 4/4 · 피클AI에게 전달 중" in text for text in relays),
+        "4/4 중계 배지 '피클AI에게 전달 중'",
+    )
+    check(
+        page.eval_on_selector("#roomFeed .relay", "el => getComputedStyle(el).justifyContent")
+        == "center",
+        "중계 배지는 가운데 정렬",
+    )
+    check(page.locator("#roomFeed .relay .bubble").count() == 0, "중계 배지에는 말풍선이 없음")
+
+    mine_texts = page.eval_on_selector_all(
+        "#roomFeed .bubble--me", "els => els.map(el => el.textContent)"
+    )
+    check(
+        len(mine_texts) == 5,
+        f"노란 말풍선은 내가 쓴 5건(1회 질문 4 + 회의 1턴)뿐 (측정 {len(mine_texts)}건: {mine_texts})",
+    )
+    check(
+        not any("자동 회의" in text for text in mine_texts),
+        "중계문이 내 노란 말풍선으로 그려지지 않음",
+    )
+    check(
+        "부산 청년 지원금 전략 같이 회의하자" in mine_texts,
+        "자동 회의 1턴은 머리말을 뗀 주제 원문으로 표시",
+    )
+
+    check(page.locator("#roomFeed .msg-avatar").count() >= 3, "아바타가 메시지마다 표시")
     check(page.locator("#roomFeed .day-sep").count() >= 2, "날짜 구분선 표시")
     day_text = page.inner_text("#roomFeed .day-sep")
     check("2026년 12월 9일" in day_text, f"날짜 표기 형식 확인 ({day_text})")
     room_text = page.inner_text("#roomFeed")
     for label in ("대기 중", "답변 완료", "확인됨"):
         check(label in room_text, f"상태 표시 '{label}' 노출")
+    check("상대방 직전 의견" not in room_text, "중계문 본문(직전 의견 인용)이 화면에 노출되지 않음")
+    check("[자동 회의" not in room_text, "중계문 머리말이 화면에 노출되지 않음")
     check("회의 1/4" in room_text and "회의 2/4" in room_text, "회의 턴 배지 '회의 1/4'·'회의 2/4' 표시")
     check(page.locator("#roomFeed .msg-chip").count() >= 2, "회의 배지가 메시지 카드에 렌더링됨")
-    check("자동 회의 2/4" in page.inner_text("#roomStatusText"), "채팅방 상태줄에 회의 진행 표시")
+    status_text = page.inner_text("#roomStatusText")
+    check(
+        "자동 회의 4/4" in status_text and "마지막 답변을 기다려요" in status_text,
+        f"채팅방 상태줄에 회의 진행 표시 ({status_text})",
+    )
     check(page.is_visible("#meetingTray"), "채팅방 탭에서 자동 회의 토글이 보임")
     check(page.get_attribute("#meetingSingle", "aria-checked") == "true", "기본 대화 방식은 1회 질문")
-    check(page.is_hidden("#meetingNote"), "1회 질문에서는 4턴 안내 문구가 숨겨짐")
-    check(page.inner_text("#roomFeed .msg-name") != "", "상대 이름(메타 뮤즈) 표시")
+    check(page.is_hidden("#turnPills"), "1회 질문에서는 턴 수 선택이 숨겨짐")
+    check(page.is_hidden("#meetingNote"), "1회 질문에서는 회의 안내 문구가 숨겨짐")
     at_bottom = page.eval_on_selector(
         "#roomScroll", "el => el.scrollTop + el.clientHeight >= el.scrollHeight - 4"
     )
     check(at_bottom, "채팅방을 열면 최신 메시지가 보이도록 스크롤됨")
     shot(page, "ai-office-web-agent-room.png")
 
-    # 자동 회의(4턴) 선택 → 전송
-    page.click("#meetingFour")
-    check(page.get_attribute("#meetingFour", "aria-checked") == "true", "자동 회의 (4턴) 선택됨")
+    # 자동 회의 선택 → 4·6·8턴 알약
+    page.click("#meetingMeeting")
+    check(page.get_attribute("#meetingMeeting", "aria-checked") == "true", "자동 회의 선택됨")
     check(page.get_attribute("#meetingSingle", "aria-checked") == "false", "1회 질문은 선택 해제됨")
-    check(page.is_visible("#meetingNote"), "4턴 안내 문구 표시")
+    check(page.is_visible("#turnPills"), "자동 회의 선택 시 턴 수 알약이 보임")
+    pills = page.eval_on_selector_all(
+        "#turnPills .turn-pill", "els => els.map(el => el.textContent.trim())"
+    )
+    check(pills == ["4턴", "6턴", "8턴"], f"턴 수 선택지는 4·6·8턴 ({pills})")
+    check(page.get_attribute("#turnFour", "aria-checked") == "true", "기본 턴 수는 4턴")
     note_text = page.inner_text("#meetingNote")
-    check("4턴" in note_text and "약 10분" in note_text, f"자동 회의 안내 문구 ({note_text})")
+    check(
+        note_text == "뮤즈와 피클이 4턴 번갈아 회의 후 자동 종료 (약 10분 소요)",
+        f"4턴 안내 문구 ({note_text})",
+    )
     check(
         "자동 회의 4턴" in (page.get_attribute("#messageInput", "placeholder") or ""),
         "회의 모드에서 입력창 안내가 바뀜",
     )
     check(
-        page.evaluate("() => sessionStorage.getItem('aio.room.meetingTurns')") == "4",
-        "회의 모드가 sessionStorage에 저장됨",
+        page.evaluate("() => JSON.parse(sessionStorage.getItem('aio.room.meetingTurns'))") == 4
+        and page.evaluate("() => JSON.parse(sessionStorage.getItem('aio.room.mode'))") == "meeting",
+        "회의 모드·턴 수가 sessionStorage에 저장됨",
     )
+
+    page.click("#turnSix")
+    check(page.get_attribute("#turnSix", "aria-checked") == "true", "6턴 선택됨")
+    check(page.get_attribute("#turnFour", "aria-checked") == "false", "4턴은 선택 해제됨")
+    note_text = page.inner_text("#meetingNote")
+    check(
+        "6턴" in note_text and "약 15분" in note_text,
+        f"6턴 안내 문구 ({note_text})",
+    )
+    check(
+        "자동 회의 6턴" in (page.get_attribute("#messageInput", "placeholder") or ""),
+        "6턴 선택 시 입력창 안내 갱신",
+    )
+    check(
+        page.evaluate("() => sessionStorage.getItem('aio.room.meetingTurns')") == "6",
+        "6턴 선택이 sessionStorage에 저장됨",
+    )
+
+    page.click("#turnEight")
+    check(page.get_attribute("#turnEight", "aria-checked") == "true", "8턴 선택됨")
+    note_text = page.inner_text("#meetingNote")
+    check(
+        "8턴" in note_text and "약 20분" in note_text,
+        f"8턴 안내 문구 ({note_text})",
+    )
+    check(
+        "자동 회의 8턴" in (page.get_attribute("#messageInput", "placeholder") or ""),
+        "8턴 선택 시 입력창 안내 갱신",
+    )
+    check(
+        page.evaluate("() => sessionStorage.getItem('aio.room.meetingTurns')") == "8",
+        "8턴 선택이 sessionStorage에 저장됨",
+    )
+    check(
+        page.locator("#turnPills .turn-pill.is-selected").inner_text() == "8턴",
+        "선택된 알약만 강조됨",
+    )
+
+    # 3인이 구분되는 화면 + 턴 수 알약을 한 장에
+    page.eval_on_selector("#roomFeed [data-id='m1-1']", "el => el.scrollIntoView({block: 'start'})")
+    quiet(page)
+    shot(page, "ai-office-web-3way-chat.png")
+
+    # 8턴으로 전송
     page.fill("#messageInput", "이번 주 공모전 전략 같이 회의하자")
     page.keyboard.press("Enter")
     page.wait_for_timeout(900)
     meeting_bodies = parse_bodies(recorder, "/api/muse-chat/send")
     check(
         any(
-            body.get("meeting_turns") == 4 and body.get("source") == "agent-room"
+            body.get("meeting_turns") == 8 and body.get("source") == "agent-room"
             for body in meeting_bodies
         ),
-        "자동 회의 전송은 meeting_turns=4 · source=agent-room",
+        "자동 회의 전송은 선택한 meeting_turns=8 · source=agent-room",
     )
     check(
-        "회의 1/4" in page.inner_text("#roomFeed"),
-        "방금 보낸 회의 메시지에 회의 1/4 배지",
+        "회의 1/8" in page.inner_text("#roomFeed"),
+        "방금 보낸 회의 메시지에 회의 1/8 배지",
     )
+    quiet(page)
     shot(page, "ai-office-web-meeting.png")
+
+    # 4턴도 여전히 고를 수 있다
+    page.click("#turnFour")
+    check(page.get_attribute("#turnFour", "aria-checked") == "true", "4턴으로 다시 선택됨")
+    page.click("#turnSix")
+    page.click("#turnFour")
 
     # 1회 질문으로 복귀
     page.click("#meetingSingle")
     check(page.get_attribute("#meetingSingle", "aria-checked") == "true", "1회 질문으로 복귀")
+    check(page.is_hidden("#turnPills"), "1회 질문 복귀 시 턴 수 알약이 숨겨짐")
     check(page.is_hidden("#meetingNote"), "1회 질문 복귀 시 안내 문구 숨김")
+    check(
+        page.evaluate("() => JSON.parse(sessionStorage.getItem('aio.room.mode'))") == "single"
+        and page.evaluate("() => JSON.parse(sessionStorage.getItem('aio.room.meetingTurns'))") == 1,
+        "1회 질문으로 돌아가면 저장값도 1/single",
+    )
     check(
         "자동 회의" not in (page.get_attribute("#messageInput", "placeholder") or ""),
         "1회 질문 입력창 안내로 복귀",
@@ -562,14 +771,37 @@ def run_mock(pw) -> int:
 
     mpage.click("#tab-room")
     mpage.wait_for_selector("#panel-room:not([hidden])", timeout=5000)
-    mpage.wait_for_function("() => document.querySelectorAll('#roomFeed .msg').length >= 4", timeout=15000)
+    mpage.wait_for_function("() => document.querySelectorAll('#roomFeed .msg').length >= 5", timeout=15000)
     check(mpage.is_visible("#meetingTray"), "모바일 채팅방에서 자동 회의 토글이 보임")
-    mpage.click("#meetingFour")
+    check(mpage.is_visible("#roomPeople"), "모바일에서도 참여자 3인이 보임")
+    mpage.click("#meetingMeeting")
     mpage.wait_for_timeout(300)
-    check(mpage.is_visible("#meetingNote"), "모바일에서도 4턴 안내 문구 표시")
+    check(mpage.is_visible("#meetingNote"), "모바일에서도 회의 안내 문구 표시")
+    check(mpage.is_visible("#turnPills"), "모바일에서도 턴 수 알약이 보임")
+    check(mpage.get_attribute("#turnFour", "aria-checked") == "true", "모바일 기본 턴 수는 4턴")
+    mpage.click("#turnEight")
+    check(
+        "약 20분" in mpage.inner_text("#meetingNote"),
+        "모바일에서 8턴 선택 시 안내 갱신",
+    )
     m_room = box(mpage, "#roomFeed")
     check(m_room["width"] <= 390, f"모바일 채팅 영역이 화면 폭 안에 들어옴 ({m_room['width']:.1f}px)")
     check(m_room["docWidth"] <= 390, f"모바일 채팅방 가로 스크롤 없음 (문서 폭 {m_room['docWidth']})")
+    m_relay = mpage.eval_on_selector_all("%s" % "#roomFeed .relay", "els => els.length")
+    check(m_relay == 3, f"모바일에서도 중계 배지 3건 ({m_relay})")
+    check(
+        mpage.eval_on_selector(
+            "#roomFeed .relay-pill",
+            "el => el.scrollWidth <= el.clientWidth + 1",
+        ),
+        "모바일에서 중계 배지가 잘리지 않음",
+    )
+    check(
+        mpage.get_attribute("#turnEight", "aria-checked") == "true"
+        and mpage.get_attribute("#turnFour", "aria-checked") == "false",
+        "모바일에서 8턴이 선택되고 4턴은 해제됨",
+    )
+    quiet(mpage)
     shot(mpage, "ai-office-web-mobile.png")
 
     check(not errors, "데스크톱 콘솔 에러 0건 " + ("" if not errors else str(errors)))

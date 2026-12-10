@@ -155,7 +155,7 @@
   function sendMessage(message, source, meetingTurns) {
     var turns = Number(meetingTurns) || 1;
     if (turns < 1) turns = 1;
-    if (turns > 6) turns = 6;
+    if (turns > 10) turns = 10;
     return request('/api/muse-chat/send', {
       method: 'POST',
       body: { message: message, source: source || 'web', meeting_turns: turns }

@@ -71,6 +71,11 @@
             <div class="panel-heading">
               <h1>에이전트 채팅방</h1>
               <p class="panel-sub" id="roomStatusText">28초마다 새 대화를 불러와요.</p>
+              <ul class="room-people" id="roomPeople" aria-label="참여자 3명">
+                <li class="person person--me"><span aria-hidden="true">🙋</span>나</li>
+                <li class="person person--pickle"><span aria-hidden="true">🥒</span>피클AI</li>
+                <li class="person person--muse"><span aria-hidden="true">🎧</span>메타 뮤즈</li>
+              </ul>
             </div>
             <button type="button" class="btn btn--quiet" id="clearBtn">정리</button>
           </div>
@@ -107,14 +112,20 @@
         </div>
         <p class="target-note" id="targetNote">메타 뮤즈가 25초마다 새 지시를 확인하고 답변해요.</p>
         <div class="meeting-tray" id="meetingTray" role="radiogroup" aria-label="대화 방식">
-          <button type="button" class="meeting-option is-selected" id="meetingSingle" role="radio" aria-checked="true" data-turns="1">
+          <button type="button" class="meeting-option is-selected" id="meetingSingle" role="radio" aria-checked="true" data-mode="single">
             <span class="meeting-emoji" aria-hidden="true">💬</span>
             <span class="meeting-label">1회 질문</span>
           </button>
-          <button type="button" class="meeting-option" id="meetingFour" role="radio" aria-checked="false" data-turns="4">
+          <button type="button" class="meeting-option" id="meetingMeeting" role="radio" aria-checked="false" data-mode="meeting">
             <span class="meeting-emoji" aria-hidden="true">🤝</span>
-            <span class="meeting-label">자동 회의 (4턴)</span>
+            <span class="meeting-label">자동 회의</span>
           </button>
+        </div>
+        <div class="turn-pills" id="turnPills" role="radiogroup" aria-label="자동 회의 턴 수" hidden>
+          <span class="turn-pills-label">턴 수</span>
+          <button type="button" class="turn-pill is-selected" id="turnFour" role="radio" aria-checked="true" data-turns="4">4턴</button>
+          <button type="button" class="turn-pill" id="turnSix" role="radio" aria-checked="false" data-turns="6">6턴</button>
+          <button type="button" class="turn-pill" id="turnEight" role="radio" aria-checked="false" data-turns="8">8턴</button>
         </div>
         <p class="meeting-note" id="meetingNote" hidden>뮤즈와 피클이 4턴 번갈아 회의 후 자동 종료 (약 10분 소요)</p>
         <form class="composer-form" id="composerForm" autocomplete="off">
