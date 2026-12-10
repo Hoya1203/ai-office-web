@@ -330,6 +330,8 @@ def run_mock(pw) -> int:
 
     page.wait_for_function("() => document.querySelectorAll('#officeFeed .msg').length >= 2", timeout=15000)
     check(recorder.count("/api/muse-chat/replies") >= 1, "로그인 직후 /api/muse-chat/replies 호출")
+    history = page.evaluate("() => sessionStorage.getItem('aio.office.history')")
+    check(bool(history), "대화 기록을 sessionStorage에 저장")
 
     # ack가 화면 표시 뒤에 호출되는지
     page.wait_for_function("() => true", timeout=500)
@@ -349,6 +351,14 @@ def run_mock(pw) -> int:
     check(page.get_attribute(".target--pickle", "aria-checked") == "true", "피클AI 선택 시 aria-checked 전환")
     check(page.get_attribute(".target--muse", "aria-checked") == "false", "메타 뮤즈는 선택 해제됨")
     check("source=pickle" in page.inner_text("#targetNote"), "피클AI 선택 시 연동 전 안내 표시")
+
+    # 피클AI 앞으로 보내기 (source=pickle)
+    page.fill("#messageInput", "피클 잔액 확인해줘")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(700)
+    pickle_bodies = recorder.bodies("/api/muse-chat/send", "POST")
+    check(any('"pickle"' in body for body in pickle_bodies), "피클AI 전송은 source=pickle로 구분")
+
     page.click(".target--muse")
 
     # 비서실 전송
@@ -461,6 +471,16 @@ def run_mock(pw) -> int:
 
     check(not errors, "데스크톱 콘솔 에러 0건 " + ("" if not errors else str(errors)))
     check(not m_errors, "모바일 콘솔 에러 0건 " + ("" if not m_errors else str(m_errors)))
+
+    # 로그아웃: sessionStorage 정리 + 로그인 화면 복귀
+    page.click("#logoutBtn")
+    page.wait_for_selector("#loginGate:not([hidden])", timeout=5000)
+    page.wait_for_timeout(400)
+    left = page.evaluate("() => Object.keys(sessionStorage).filter(k => k.indexOf('aio.') === 0)")
+    check(left == [], f"로그아웃 시 sessionStorage 정리 (남은 키 {left})")
+    check(page.is_hidden("#app"), "로그아웃 후 대시보드가 감춰짐")
+    page.wait_for_selector("#stub-google-signin", timeout=10000)
+    check(page.is_visible("#stub-google-signin"), "로그아웃 후 로그인 버튼이 다시 보임")
 
     browser.close()
 
