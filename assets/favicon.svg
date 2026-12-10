@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-label="AI 오피스">
+  <rect width="64" height="64" rx="16" fill="#191f28"/>
+  <path d="M18 42V26h5.2l4.3 10.4L31.8 26H37v16h-4.4v-9.8l-3.6 8.6h-3L22.4 32v10H18z" fill="#ffffff"/>
+  <rect x="40" y="26" width="5" height="16" rx="1.6" fill="#fee500"/>
+</svg>

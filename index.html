@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <meta name="color-scheme" content="light" />
+  <meta name="theme-color" content="#ffffff" />
+  <title>AI 오피스 · 비서실</title>
+  <meta name="description" content="비서실 지시와 에이전트 채팅방을 한 화면에서. 메타 뮤즈와 피클AI에게 말을 겁니다." />
+  <link rel="icon" href="assets/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="assets/styles.css" />
+</head>
+<body>
+  <noscript>
+    <p class="noscript">이 화면은 자바스크립트가 필요합니다.</p>
+  </noscript>
+
+  <div class="app" id="app" data-tab="office" hidden>
+    <header class="topbar">
+      <div class="topbar-inner">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">AI</span>
+          <span class="brand-name">AI 오피스</span>
+          <span class="brand-tag">비서실</span>
+        </div>
+        <div class="topbar-actions">
+          <div class="session-chip" id="sessionChip" hidden>
+            <span class="session-avatar" id="sessionAvatar" aria-hidden="true"></span>
+            <span class="session-name" id="sessionName"></span>
+            <button type="button" class="btn btn--ghost" id="logoutBtn">로그아웃</button>
+          </div>
+        </div>
+      </div>
+    </header>
+
+    <nav class="tabs" role="tablist" aria-label="화면 전환">
+      <button type="button" class="tab is-active" id="tab-office" role="tab" aria-selected="true" aria-controls="panel-office">
+        <span class="tab-icon" aria-hidden="true">🗂️</span>
+        <span class="tab-label">비서실 지시</span>
+        <span class="tab-badge" id="officeBadge" hidden>0</span>
+      </button>
+      <button type="button" class="tab" id="tab-room" role="tab" aria-selected="false" aria-controls="panel-room">
+        <span class="tab-icon" aria-hidden="true">💬</span>
+        <span class="tab-label">에이전트 채팅방</span>
+        <span class="tab-badge" id="roomBadge" hidden>0</span>
+      </button>
+    </nav>
+
+    <main class="stage">
+      <section class="panel panel--office" id="panel-office" role="tabpanel" aria-labelledby="tab-office">
+        <div class="panel-bar">
+          <div class="panel-bar-inner">
+            <div class="panel-heading">
+              <h1>비서실 지시</h1>
+              <p class="panel-sub">지시를 보내면 메타 뮤즈가 25초 안에 확인해요.</p>
+            </div>
+            <div class="status-pill" id="officeStatus" data-state="idle">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span class="status-text" id="officeStatusText">로그인하면 자동으로 확인해요</span>
+            </div>
+          </div>
+        </div>
+        <div class="scroll" id="officeScroll">
+          <div class="thread thread--office" id="officeFeed" aria-live="polite"></div>
+        </div>
+      </section>
+
+      <section class="panel panel--room" id="panel-room" role="tabpanel" aria-labelledby="tab-room" hidden>
+        <div class="panel-bar">
+          <div class="panel-bar-inner">
+            <div class="panel-heading">
+              <h1>에이전트 채팅방</h1>
+              <p class="panel-sub" id="roomStatusText">28초마다 새 대화를 불러와요.</p>
+            </div>
+            <button type="button" class="btn btn--quiet" id="clearBtn">정리</button>
+          </div>
+        </div>
+        <div class="cleared-note" id="roomCleared" hidden>
+          <span>화면만 정리했어요. 서버 기록은 그대로 있어요.</span>
+          <button type="button" class="link-btn" id="undoClearBtn">되돌리기</button>
+        </div>
+        <div class="scroll" id="roomScroll">
+          <div class="thread thread--room" id="roomFeed" aria-live="polite"></div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="composer" id="composerBar">
+      <div class="composer-inner">
+        <div class="target-tray" id="targetTray" role="radiogroup" aria-label="지시 대상">
+          <button type="button" class="target target--muse is-selected" role="radio" aria-checked="true" data-target="muse">
+            <span class="target-emoji" aria-hidden="true">🎧</span>
+            <span class="target-body">
+              <span class="target-name">메타 뮤즈</span>
+              <span class="target-desc">Meta Muse · 뮤즈</span>
+            </span>
+            <span class="target-badge target-badge--live"><span class="mini-dot" aria-hidden="true"></span>연결됨</span>
+          </button>
+          <button type="button" class="target target--pickle" role="radio" aria-checked="false" data-target="pickle">
+            <span class="target-emoji" aria-hidden="true">🥒</span>
+            <span class="target-body">
+              <span class="target-name">피클AI</span>
+              <span class="target-desc">Pickle AI · 피클</span>
+            </span>
+            <span class="target-badge target-badge--soon">연동 전</span>
+          </button>
+        </div>
+        <p class="target-note" id="targetNote">메타 뮤즈가 25초마다 새 지시를 확인하고 답변해요.</p>
+        <form class="composer-form" id="composerForm" autocomplete="off">
+          <div class="composer-field">
+            <label class="sr-only" for="messageInput">보낼 메시지</label>
+            <textarea id="messageInput" class="composer-input" rows="1" maxlength="4000" placeholder="메타 뮤즈에게 지시할 내용을 입력하세요"></textarea>
+            <button type="submit" class="send-btn" id="sendBtn" aria-label="전송" disabled>
+              <span class="send-btn-label">전송</span>
+            </button>
+          </div>
+          <div class="composer-foot">
+            <span id="charCount">0 / 4000</span>
+            <span class="composer-hint" id="sendHint">Enter 전송 · Shift+Enter 줄바꿈</span>
+          </div>
+        </form>
+      </div>
+    </footer>
+  </div>
+
+  <div class="gate" id="loginGate" hidden>
+    <div class="gate-card" id="loginCard">
+      <div class="gate-mark" aria-hidden="true">AI</div>
+      <h1 class="gate-title">AI 오피스</h1>
+      <p class="gate-sub">비서실에서 메타 뮤즈와 피클AI에게 바로 지시하세요.</p>
+      <ul class="gate-roles">
+        <li><span aria-hidden="true">🗂️</span>비서실 지시</li>
+        <li><span aria-hidden="true">🎧</span>메타 뮤즈</li>
+        <li><span aria-hidden="true">🥒</span>피클AI</li>
+      </ul>
+      <p class="gate-notice" id="gateNotice" hidden></p>
+      <div class="gate-google" id="googleButton"></div>
+      <button type="button" class="btn btn--ghost gate-retry" id="gateRetry" hidden>다시 시도</button>
+      <p class="gate-msg" id="gateMessage" role="status" aria-live="polite"></p>
+      <p class="gate-note">Google 계정으로 로그인합니다. 세션은 이 탭에만 저장되고, 허용된 계정만 들어올 수 있어요.</p>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="assets/util.js"></script>
+  <script src="assets/config.js"></script>
+  <script src="assets/api.js"></script>
+  <script src="assets/chat.js"></script>
+  <script src="assets/office.js"></script>
+  <script src="assets/room.js"></script>
+  <script src="assets/app.js"></script>
+</body>
+</html>

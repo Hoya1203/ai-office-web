@@ -1,0 +1,555 @@
+"""로컬 정적 서 버 + Headless Chromium 렌더링 점검.
+
+- mock 모드: 릴레이 API와 Google 로그인 스크립트를 가짜로 응답해 화면 흐름 전체를 확인합니다.
+- live 모드: 실제 Google 스크립트와 실제 릴레이 서버로 로그인 화면/세션 만료 처리를 확인합니다.
+
+실행:
+    python3 tests/render_check.py mock
+    python3 tests/render_check.py live
+"""
+
+from __future__ import annotations
+
+import functools
+import http.server
+import json
+import os
+import socket
+import socketserver
+import subprocess
+import sys
+import threading
+import time
+from pathlib import Path
+
+from playwright.sync_api import sync_playwright
+
+ROOT = Path(__file__).resolve().parent.parent
+DOWNLOADS = ROOT.parent.parent / "downloads"
+RELAY = "https://ai-office-relay-68ap.onrender.com"
+PORT = 5500
+
+
+# --------------------------------------------------------------------------- server
+def free_port(preferred: int) -> int:
+    for port in (preferred, preferred + 1, preferred + 2, 0):
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            try:
+                probe.bind(("127.0.0.1", port))
+            except OSError:
+                continue
+            return probe.getsockname()[1]
+    raise RuntimeError("no free port")
+
+
+def start_server(port: int) -> socketserver.TCPServer:
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *args):  # noqa: D401 - 조용히
+            pass
+
+    class Server(socketserver.ThreadingTCPServer):
+        allow_reuse_address = True
+        daemon_threads = True
+
+    quiet = functools.partial(Quiet, directory=str(ROOT))
+    httpd = Server(("127.0.0.1", port), quiet)
+    thread = threading.Thread(target=httpd.serve_forever, daemon=True)
+    thread.start()
+    return httpd
+
+
+# --------------------------------------------------------------------------- fixtures
+def iso(day: str, hh: int, mm: int, ss: int = 0) -> str:
+    return f"{day}T{hh:02d}:{mm:02d}:{ss:02d}.000000Z"
+
+
+FEED = [
+    {
+        "id": "f1",
+        "message": "오늘 마감인 공모전 세 건 확인해줘",
+        "source": "web",
+        "status": "done",
+        "reply": "세 건 모두 확인했어요. 마감이 가장 가까운 건 오늘 18시예요.",
+        "created_at": iso("2026-12-09", 14, 12),
+        "replied_at": iso("2026-12-09", 14, 13),
+        "acked": True,
+        "acked_at": iso("2026-12-09", 14, 14),
+    },
+    {
+        "id": "f2",
+        "message": "오늘 할 일 목록 정리해서 보여줘",
+        "source": "agent-room",
+        "status": "done",
+        "reply": "할 일 네 개를 정리했어요. 먼저 마감이 가까운 것부터 볼까요?",
+        "created_at": iso("2026-12-10", 0, 5),
+        "replied_at": iso("2026-12-10", 0, 6),
+        "acked": False,
+        "acked_at": None,
+    },
+    {
+        "id": "f3",
+        "message": "피클 쪽 잔액도 같이 봐줘",
+        "source": "pickle",
+        "status": "done",
+        "reply": "피클 쪽은 아직 직접 연결 전이라 릴레이 큐에만 쌓여 있어요.",
+        "created_at": iso("2026-12-10", 0, 20),
+        "replied_at": iso("2026-12-10", 0, 21),
+        "acked": True,
+        "acked_at": iso("2026-12-10", 0, 22),
+    },
+    {
+        "id": "f4",
+        "message": "내일 아침 브리핑 준비해줘",
+        "source": "web",
+        "status": "pending",
+        "reply": None,
+        "created_at": iso("2026-12-10", 1, 2),
+        "replied_at": None,
+        "acked": False,
+        "acked_at": None,
+    },
+]
+
+NEW_REPLY = {
+    "id": "r1",
+    "message": "새 지시 테스트",
+    "source": "web",
+    "status": "done",
+    "reply": "테스트 답변이 도착했어요.",
+    "created_at": iso("2026-12-10", 3, 0),
+    "replied_at": iso("2026-12-10", 3, 1),
+    "acked": False,
+    "acked_at": None,
+}
+
+CORS = {
+    "access-control-allow-origin": "*",
+    "access-control-allow-methods": "GET, POST, OPTIONS",
+    "access-control-allow-headers": "authorization, content-type",
+    "content-type": "application/json",
+}
+
+GSI_STUB = """
+window.google = { accounts: { id: {
+  initialize: function (cfg) { window.__gsiConfig = cfg; },
+  renderButton: function (target, options) {
+    var button = document.createElement('button');
+    button.type = 'button';
+    button.id = 'stub-google-signin';
+    button.textContent = 'Google로 로그인';
+    button.style.cssText = 'height:44px;padding:0 20px;border-radius:999px;border:1px solid #dadce0;background:#fff;font-weight:600;font-size:14px';
+    button.addEventListener('click', function () {
+      if (window.__gsiConfig && window.__gsiConfig.callback) {
+        window.__gsiConfig.callback({ credential: 'stub-credential' });
+      }
+    });
+    target.appendChild(button);
+  },
+  disableAutoSelect: function () {}
+} } };
+"""
+
+
+class Recorder:
+    def __init__(self) -> None:
+        self.entries: list[dict] = []
+
+    def add(self, method: str, url: str, body: str | None) -> None:
+        self.entries.append({"method": method, "url": url, "body": body})
+
+    def count(self, path: str, method: str | None = None) -> int:
+        return len(
+            [
+                item
+                for item in self.entries
+                if path in item["url"] and (method is None or item["method"] == method)
+            ]
+        )
+
+    def bodies(self, path: str, method: str | None = None) -> list[str]:
+        return [
+            item["body"] or ""
+            for item in self.entries
+            if path in item["url"] and (method is None or item["method"] == method)
+        ]
+
+
+def attach_mocks(page, recorder: Recorder) -> None:
+    reply_calls = {"n": 0}
+
+    def handle(route):
+        request = route.request
+        url = request.url
+        method = request.method
+
+        if method == "OPTIONS":
+            route.fulfill(status=204, headers=CORS, body="")
+            return
+
+        if "accounts.google.com/gsi/client" in url:
+            route.fulfill(status=200, headers={"content-type": "application/javascript", "access-control-allow-origin": "*"}, body=GSI_STUB)
+            return
+
+        if not url.startswith(RELAY):
+            route.continue_()
+            return
+
+        recorder.add(method, url, request.post_data)
+        path = url.split(RELAY, 1)[1].split("?", 1)[0]
+
+        if path == "/api/auth/google":
+            route.fulfill(
+                status=200,
+                headers=CORS,
+                body=json.dumps(
+                    {
+                        "ok": True,
+                        "token": "stub-session-token",
+                        "expires_at": "2026-12-11T03:00:00.000000Z",
+                        "user": {"name": "테스트 비서", "picture": ""},
+                    }
+                ),
+            )
+            return
+        if path == "/api/auth/me":
+            route.fulfill(
+                status=200,
+                headers=CORS,
+                body=json.dumps(
+                    {"ok": True, "authenticated": True, "user": {"name": "테스트 비서", "picture": ""}}
+                ),
+            )
+            return
+        if path == "/api/muse-chat/send":
+            route.fulfill(
+                status=200,
+                headers=CORS,
+                body=json.dumps(
+                    {"ok": True, "id": "sent-%d" % (len(recorder.entries) + 1), "status": "pending", "created_at": iso("2026-12-10", 3, 30)}
+                ),
+            )
+            return
+        if path == "/api/muse-chat/replies":
+            reply_calls["n"] += 1
+            items = [NEW_REPLY] if reply_calls["n"] == 1 else []
+            route.fulfill(status=200, headers=CORS, body=json.dumps({"ok": True, "count": len(items), "items": items}))
+            return
+        if path == "/api/muse-chat/ack":
+            route.fulfill(status=200, headers=CORS, body=json.dumps({"ok": True, "applied": True}))
+            return
+        if path == "/api/agent-chat/feed":
+            route.fulfill(status=200, headers=CORS, body=json.dumps({"ok": True, "count": len(FEED), "items": FEED}))
+            return
+
+        route.fulfill(status=404, headers=CORS, body=json.dumps({"detail": "not mocked"}))
+
+    page.route("**/*", handle)
+
+
+# --------------------------------------------------------------------------- helpers
+def collect_errors(page, sink: list[str]) -> None:
+    def on_console(message):
+        if message.type == "error":
+            sink.append("console: " + message.text)
+
+    def on_page_error(error):
+        sink.append("pageerror: " + str(error))
+
+    page.on("console", on_console)
+    page.on("pageerror", on_page_error)
+
+
+def shot(page, name: str) -> Path:
+    DOWNLOADS.mkdir(parents=True, exist_ok=True)
+    path = DOWNLOADS / name
+    page.screenshot(path=str(path), full_page=False)
+    return path
+
+
+def box(page, selector: str) -> dict:
+    return page.eval_on_selector(
+        selector,
+        """(el) => {
+            const rect = el.getBoundingClientRect();
+            const parent = el.parentElement.getBoundingClientRect();
+            return { width: rect.width, left: rect.left, right: rect.right,
+                     pleft: parent.left, pright: parent.right,
+                     vw: window.innerWidth, docWidth: document.documentElement.scrollWidth };
+        }""",
+    )
+
+
+def launch(pw):
+    """Headless Chromium. 이 샌드박스처럼 시스템 라이브러리가 빠진 곳은 AIO_CHROMIUM_PATH / AIO_LD_LIBRARY_PATH로 보완합니다."""
+    env = dict(os.environ)
+    libs = os.environ.get(
+        "AIO_LD_LIBRARY_PATH",
+        "/workspace/work/tools/sysroot/usr/lib/x86_64-linux-gnu:/workspace/work/tools/sysroot/lib/x86_64-linux-gnu",
+    )
+    if libs and Path(libs.split(":")[0]).is_dir():
+        env["LD_LIBRARY_PATH"] = libs + (":" + env["LD_LIBRARY_PATH"] if env.get("LD_LIBRARY_PATH") else "")
+    chrome = os.environ.get("AIO_CHROMIUM_PATH", "/workspace/.cache/ms-playwright/chromium-1255/chrome-linux64/chrome")
+    if chrome and Path(chrome).exists():
+        return pw.chromium.launch(executable_path=chrome, headless=True, env=env)
+    return pw.chromium.launch(headless=True)
+
+
+# --------------------------------------------------------------------------- mock mode
+def run_mock(pw) -> int:
+    failures: list[str] = []
+    results: list[str] = []
+
+    def check(condition, message):
+        if condition:
+            results.append("PASS " + message)
+        else:
+            failures.append("FAIL " + message)
+
+    browser = launch(pw)
+    context = browser.new_context(viewport={"width": 1280, "height": 800}, timezone_id="Asia/Seoul", locale="ko-KR")
+    page = context.new_page()
+    errors: list[str] = []
+    collect_errors(page, errors)
+    recorder = Recorder()
+    attach_mocks(page, recorder)
+
+    page.goto(f"http://127.0.0.1:{PORT}/index.html", wait_until="networkidle")
+    page.wait_for_selector("#stub-google-signin", timeout=10000)
+    check(page.is_visible("#loginGate"), "로그아웃 상태에서 로그인 화면이 보임")
+    shot(page, "ai-office-web-login.png")
+
+    page.click("#stub-google-signin")
+    page.wait_for_selector("#app:not([hidden])", timeout=15000)
+    page.wait_for_selector(".msg", timeout=15000)
+    check(recorder.count("/api/auth/google", "POST") == 1, "Google credential을 /api/auth/google로 전송")
+    check(page.is_visible("#panel-office"), "로그인 후 비서실 지시 탭이 열림")
+
+    stored = page.evaluate("() => sessionStorage.getItem('aio.session')")
+    check(bool(stored) and "stub-session-token" in (stored or ""), "세션 토큰이 sessionStorage에만 저장됨")
+
+    page.wait_for_function("() => document.querySelectorAll('#officeFeed .msg').length >= 2", timeout=15000)
+    check(recorder.count("/api/muse-chat/replies") >= 1, "로그인 직후 /api/muse-chat/replies 호출")
+
+    # ack가 화면 표시 뒤에 호출되는지
+    page.wait_for_function("() => true", timeout=500)
+    time.sleep(0.6)
+    ack_bodies = recorder.bodies("/api/muse-chat/ack", "POST")
+    check(any("r1" in body for body in ack_bodies), "답변을 화면에 띄운 뒤 /api/muse-chat/ack 호출")
+    check(page.locator("#officeFeed .msg").count() >= 2, "답변 말풍선이 대화 피드에 표시됨")
+    check(
+        "확인됨" in page.inner_text("#officeFeed"),
+        "ack 뒤 상태가 '확인됨'으로 바뀜",
+    )
+    shot(page, "ai-office-web-preview.png")
+
+    # 지시 대상 전환
+    check(page.get_attribute(".target--muse", "aria-checked") == "true", "기본 지시 대상은 메타 뮤즈")
+    page.click(".target--pickle")
+    check(page.get_attribute(".target--pickle", "aria-checked") == "true", "피클AI 선택 시 aria-checked 전환")
+    check(page.get_attribute(".target--muse", "aria-checked") == "false", "메타 뮤즈는 선택 해제됨")
+    check("source=pickle" in page.inner_text("#targetNote"), "피클AI 선택 시 연동 전 안내 표시")
+    page.click(".target--muse")
+
+    # 비서실 전송
+    page.fill("#messageInput", "내일 오전 일정 정리해줘")
+    page.keyboard.press("Enter")
+    page.wait_for_function("() => document.querySelectorAll('#officeFeed .msg').length >= 3", timeout=10000)
+    web_bodies = recorder.bodies("/api/muse-chat/send", "POST")
+    check(any('"source": "web"' in body or '"source":"web"' in body for body in web_bodies), "메타 뮤즈 전송은 source=web")
+
+    # 탭 전환 + 채팅방
+    page.click("#tab-room")
+    page.wait_for_selector("#panel-room:not([hidden])", timeout=5000)
+    page.wait_for_function("() => document.querySelectorAll('#roomFeed .msg').length >= 4", timeout=15000)
+    check(recorder.count("/api/agent-chat/feed") >= 1, "채팅방 탭에서 /api/agent-chat/feed 호출")
+
+    room_box = box(page, "#roomFeed")
+    check(abs(room_box["width"] - 560) < 1.5, f"채팅 영역 최대 너비 560px (측정 {room_box['width']:.1f}px)")
+    left_gap = room_box["left"] - room_box["pleft"]
+    right_gap = room_box["pright"] - room_box["right"]
+    check(abs(left_gap - right_gap) < 2, f"채팅 영역 중앙 배치 (좌 {left_gap:.1f}px / 우 {right_gap:.1f}px)")
+
+    mine_bg = page.eval_on_selector(
+        "#roomFeed .bubble--me", "el => getComputedStyle(el).backgroundColor"
+    )
+    check(mine_bg == "rgb(254, 229, 0)", f"내 말풍선 색 #FEE500 (측정 {mine_bg})")
+    them_bg = page.eval_on_selector(
+        "#roomFeed .bubble--them", "el => getComputedStyle(el).backgroundColor"
+    )
+    check(them_bg == "rgb(255, 255, 255)", f"상대 말풍선은 흰색 (측정 {them_bg})")
+    check(page.locator("#roomFeed .msg-avatar").count() >= 2, "상대 메시지에 아바타 표시")
+    check(page.locator("#roomFeed .day-sep").count() >= 2, "날짜 구분선 표시")
+    day_text = page.inner_text("#roomFeed .day-sep")
+    check("2026년 12월 9일" in day_text, f"날짜 표기 형식 확인 ({day_text})")
+    room_text = page.inner_text("#roomFeed")
+    for label in ("대기 중", "답변 완료", "확인됨"):
+        check(label in room_text, f"상태 표시 '{label}' 노출")
+    check(page.inner_text("#roomFeed .msg-name") != "", "상대 이름(메타 뮤즈) 표시")
+    at_bottom = page.eval_on_selector(
+        "#roomScroll", "el => el.scrollTop + el.clientHeight >= el.scrollHeight - 4"
+    )
+    check(at_bottom, "채팅방을 열면 최신 메시지가 보이도록 스크롤됨")
+    shot(page, "ai-office-web-agent-room.png")
+
+    # 채팅방 직접 전송
+    page.fill("#messageInput", "채팅방에서 보내는 테스트")
+    page.keyboard.press("Enter")
+    page.wait_for_timeout(800)
+    room_bodies = recorder.bodies("/api/muse-chat/send", "POST")
+    check(any('"agent-room"' in body for body in room_bodies), "채팅방 전송은 source=agent-room")
+
+    # 정리 버튼: 서버 삭제 없이 화면만 비움
+    before_clear = page.locator("#roomFeed .msg").count()
+    page.click("#clearBtn")
+    page.wait_for_timeout(400)
+    after_clear = page.locator("#roomFeed .msg").count()
+    check(before_clear > 0 and after_clear == 0, f"정리 후 화면 목록이 비워짐 ({before_clear} → {after_clear})")
+    check(page.is_visible("#roomCleared"), "정리 안내 문구 표시")
+    shot(page, "ai-office-web-cleared.png")
+    cleared_before = page.evaluate("() => sessionStorage.getItem('aio.room.clearedBefore')")
+    check(bool(cleared_before), "clearedBefore가 sessionStorage에 기록됨")
+    check(
+        all(method not in ("DELETE", "PUT") for method in [item["method"] for item in recorder.entries]),
+        "정리 동작이 서버 데이터를 건드리지 않음",
+    )
+    page.click("#undoClearBtn")
+    page.wait_for_timeout(400)
+    check(page.locator("#roomFeed .msg").count() == before_clear, "되돌리기로 목록 복원")
+
+    # 폴링 주기 확인 (25초 / 28초)
+    replies_before = recorder.count("/api/muse-chat/replies")
+    feed_before = recorder.count("/api/agent-chat/feed")
+    page.wait_for_timeout(30500)
+    check(recorder.count("/api/muse-chat/replies") > replies_before, "25초 주기 /api/muse-chat/replies 재호출")
+    check(recorder.count("/api/agent-chat/feed") > feed_before, "28초 주기 /api/agent-chat/feed 재호출")
+
+    intervals = page.evaluate("() => ({ office: window.AIO_CONFIG.pollOfficeMs, room: window.AIO_CONFIG.pollRoomMs })")
+    check(intervals == {"office": 25000, "room": 28000}, f"폴링 설정값 {intervals}")
+
+    # 모바일 390x844
+    mobile = browser.new_context(
+        viewport={"width": 390, "height": 844},
+        timezone_id="Asia/Seoul",
+        locale="ko-KR",
+        device_scale_factor=2,
+        is_mobile=True,
+        has_touch=True,
+    )
+    mpage = mobile.new_page()
+    m_errors: list[str] = []
+    collect_errors(mpage, m_errors)
+    mrec = Recorder()
+    attach_mocks(mpage, mrec)
+    mpage.goto(f"http://127.0.0.1:{PORT}/index.html", wait_until="networkidle")
+    mpage.click("#stub-google-signin")
+    mpage.wait_for_selector("#app:not([hidden])", timeout=15000)
+    mpage.wait_for_selector("#officeFeed .msg", timeout=15000)
+    mpage.wait_for_timeout(600)
+    m_box = box(mpage, "#officeFeed")
+    check(m_box["docWidth"] <= 390, f"모바일 390px 가로 스크롤 없음 (문서 폭 {m_box['docWidth']})")
+    check(mpage.locator(".target--muse").is_visible() and mpage.locator(".target--pickle").is_visible(), "모바일에서 지시 대상 두 개가 함께 보임")
+    shot(mpage, "ai-office-web-mobile-office.png")
+
+    mpage.click("#tab-room")
+    mpage.wait_for_selector("#panel-room:not([hidden])", timeout=5000)
+    mpage.wait_for_function("() => document.querySelectorAll('#roomFeed .msg').length >= 4", timeout=15000)
+    m_room = box(mpage, "#roomFeed")
+    check(m_room["width"] <= 390, f"모바일 채팅 영역이 화면 폭 안에 들어옴 ({m_room['width']:.1f}px)")
+    check(m_room["docWidth"] <= 390, f"모바일 채팅방 가로 스크롤 없음 (문서 폭 {m_room['docWidth']})")
+    shot(mpage, "ai-office-web-mobile.png")
+
+    check(not errors, "데스크톱 콘솔 에러 0건 " + ("" if not errors else str(errors)))
+    check(not m_errors, "모바일 콘솔 에러 0건 " + ("" if not m_errors else str(m_errors)))
+
+    browser.close()
+
+    print("\n".join(results))
+    if failures:
+        print("\n".join(failures))
+        print(f"\n{len(failures)} failure(s)")
+        return 1
+    print(f"\nall {len(results)} checks passed")
+    return 0
+
+
+# --------------------------------------------------------------------------- live mode
+def run_live(pw) -> int:
+    """실제 Google 스크립트 + 실제 릴레이 서버로 확인 (네트워크 필요)."""
+    exit_code = 0
+    browser = launch(pw)
+    context = browser.new_context(viewport={"width": 1280, "height": 800}, timezone_id="Asia/Seoul", locale="ko-KR")
+    page = context.new_page()
+    messages: list[str] = []
+    page.on("console", lambda m: messages.append(m.type + ": " + m.text) if m.type in ("error", "warning") else None)
+    page.on("pageerror", lambda e: messages.append("pageerror: " + str(e)))
+
+    # 1) 가짜 세션 → /api/auth/me 401 → 로그인 화면 복귀
+    page.goto(f"http://127.0.0.1:{PORT}/index.html", wait_until="domcontentloaded")
+    page.evaluate(
+        "() => sessionStorage.setItem('aio.session', JSON.stringify({token: 'invalid-token', user: {name: '만료 테스트'}}))"
+    )
+    page.reload(wait_until="domcontentloaded")
+    page.wait_for_selector("#loginGate:not([hidden])", timeout=45000)
+    page.wait_for_timeout(1500)
+    gate_text = page.inner_text("#loginGate")
+    notice = page.inner_text("#gateNotice")
+    print("[live] gate notice:", notice.replace("\n", " | "))
+    if "만료" in notice or "다시 로그인" in notice:
+        print("[live] PASS 세션 만료(401) 시 안내 문구가 남고 로그인 화면으로 복귀")
+    else:
+        print("[live] FAIL 만료 안내 문구를 확인하지 못함")
+        exit_code = 1
+
+    relay_ok = page.evaluate(
+        """async () => {
+            try {
+                const res = await fetch('https://ai-office-relay-68ap.onrender.com/health', {mode: 'cors'});
+                return {status: res.status, body: await res.text()};
+            } catch (error) { return {status: 0, error: String(error)}; }
+        }"""
+    )
+    print("[live] relay /health from page:", relay_ok)
+    if relay_ok.get("status") != 200:
+        print("[live] FAIL 페이지에서 릴레이 /health 호출 실패 (CORS 또는 네트워크)")
+        exit_code = 1
+
+    # 2) 실제 Google 스크립트 로딩 + 버튼 렌더
+    page.wait_for_timeout(2500)
+    google_state = page.evaluate(
+        """() => ({
+            script: !!document.querySelector('script[data-gsi]'),
+            api: !!(window.google && window.google.accounts && window.google.accounts.id),
+            button: !!document.querySelector('#googleButton iframe, #googleButton div[role="button"], #googleButton button'),
+            gateText: document.getElementById('gateMessage').textContent
+        })"""
+    )
+    print("[live] google state:", google_state)
+    shot(page, "ai-office-web-live-login.png")
+
+    browser.close()
+    print("\n[live] console/page messages:")
+    for line in messages:
+        print("  -", line)
+    return exit_code
+
+
+def main() -> int:
+    global PORT
+    mode = sys.argv[1] if len(sys.argv) > 1 else "mock"
+    port = free_port(PORT)
+    if port != PORT:
+        print(f"[warn] {PORT}가 사용 중이라 {port} 포트로 엽니다. 릴레이 CORS 허용 포트는 5500입니다.")
+    httpd = start_server(port)
+    PORT = port
+    try:
+        with sync_playwright() as pw:
+            if mode == "live":
+                return run_live(pw)
+            return run_mock(pw)
+    finally:
+        httpd.shutdown()
+
+
+if __name__ == "__main__":
+    sys.exit(main())
