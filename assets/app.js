@@ -365,7 +365,11 @@
       setGateMessage('');
       enterApp('로그인했어요');
     } catch (error) {
-      setGateMessage(api.errorMessage(error, '로그인하지 못했어요'), true);
+      if (error && error.status === 401) {
+        setGateMessage('허용되지 않은 계정이에요. 등록된 Google 계정으로 다시 시도해 주세요.', true);
+      } else {
+        setGateMessage(api.errorMessage(error, '로그인하지 못했어요'), true);
+      }
     } finally {
       state.loginInFlight = false;
     }

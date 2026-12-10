@@ -482,6 +482,21 @@ def run_mock(pw) -> int:
     page.wait_for_selector("#stub-google-signin", timeout=10000)
     check(page.is_visible("#stub-google-signin"), "로그아웃 후 로그인 버튼이 다시 보임")
 
+    # 허용되지 않은 계정(401) 안내
+    page.route(
+        "**/api/auth/google",
+        lambda route: route.fulfill(
+            status=401,
+            headers=CORS,
+            body=json.dumps({"detail": "email is not allowed"}),
+        ),
+    )
+    page.click("#stub-google-signin")
+    page.wait_for_timeout(900)
+    denied = page.inner_text("#gateMessage")
+    check("허용되지 않은 계정" in denied, f"미허용 계정(401) 안내 문구 ({denied})")
+    check(page.is_hidden("#app"), "미허용 계정은 대시보드로 들어가지 못함")
+
     browser.close()
 
     print("\n".join(results))
