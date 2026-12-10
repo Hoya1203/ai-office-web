@@ -3,6 +3,8 @@
    · 나          → 오른쪽 노란 말풍선 + '나' 아바타
    · 피클AI      → 왼쪽 🥒 아바타 + 연한 민트 말풍선
    · 메타 뮤즈   → 왼쪽 🎧 아바타 + 연한 연보라 말풍선
+   누가 썼는지는 서버가 내려주는 `sender`("me"|"pickle"|"muse")로 정합니다.
+   값이 없거나 모르는 값이면 예전처럼 '나'로 그립니다.
    자동 회의 2턴 이후의 중계문([자동 회의 n/m] 주제: …)은 사용자 말풍선이 아니라
    가운데 한 줄 시스템 배지('회의 2/4 · 피클AI에게 전달 중')로만 보여 줍니다. */
 (function (global) {
@@ -22,6 +24,18 @@
 
   function agentFor(source) {
     return source === 'pickle' ? AGENTS.pickle : AGENTS.muse;
+  }
+
+  /* 이 메시지를 쓴 사람. 서버의 sender를 그대로 믿지 않고 세 값만 인정합니다. */
+  function senderOf(entry) {
+    var raw = entry && typeof entry.sender === 'string' ? entry.sender.trim().toLowerCase() : '';
+    if (raw === 'pickle') return 'pickle';
+    if (raw === 'muse') return 'muse';
+    return 'me';
+  }
+
+  function isMine(entry) {
+    return senderOf(entry) === 'me';
   }
 
   /* 자동 회의 턴 번호 (일반 메시지는 0) */
@@ -113,6 +127,7 @@
   function mineMessage(entry, created, opts) {
     var row = util.el('div', 'msg msg--me');
     row.setAttribute('data-id', entry.id || '');
+    row.setAttribute('data-sender', 'me');
     var content = util.el('div', 'msg-content');
     var label = opts.showTarget ? agentFor(entry.source).name + '에게' : AGENTS.me.name;
     var tags = tagsRow(entry, label, opts.showTarget ? agentFor(entry.source).key : 'me');
@@ -122,6 +137,27 @@
     var avatar = util.el('div', 'msg-avatar msg-avatar--me', AGENTS.me.emoji);
     avatar.setAttribute('aria-hidden', 'true');
     row.appendChild(avatar);
+    row.appendChild(metaBlock(created, entry));
+    return row;
+  }
+
+  /* 피클AI·메타 뮤즈가 스스로 꺼낸 말 — 왼쪽 자기 색 말풍선.
+     답변(reply)이 아니라 그 사람이 보낸 루트 메시지입니다. */
+  function agentRootMessage(entry, created) {
+    var agent = AGENTS[senderOf(entry)] || AGENTS.muse;
+    var row = util.el('div', 'msg msg--them');
+    row.setAttribute('data-id', entry.id || '');
+    row.setAttribute('data-sender', agent.key);
+    var avatar = util.el('div', 'msg-avatar msg-avatar--' + agent.key, agent.emoji);
+    avatar.setAttribute('aria-hidden', 'true');
+    row.appendChild(avatar);
+    var content = util.el('div', 'msg-content');
+    var tags = tagsRow(entry, agent.name, agent.key);
+    if (tags) content.appendChild(tags);
+    content.appendChild(
+      util.el('div', 'bubble bubble--them bubble--' + agent.key, stripRelayPrefix(entry.message))
+    );
+    row.appendChild(content);
     row.appendChild(metaBlock(created, entry));
     return row;
   }
@@ -205,8 +241,10 @@
       }
       if (isRelayTurn(entry)) {
         container.appendChild(relayBadge(entry, created));
-      } else {
+      } else if (isMine(entry)) {
         container.appendChild(mineMessage(entry, created, opts));
+      } else {
+        container.appendChild(agentRootMessage(entry, created));
       }
       if (entry.reply) container.appendChild(agentMessage(entry, opts));
     });
@@ -216,6 +254,8 @@
   AIO.chat = {
     agents: AGENTS,
     agentFor: agentFor,
+    senderOf: senderOf,
+    isMine: isMine,
     statusText: statusText,
     relayStatusText: relayStatusText,
     meetingTurn: meetingTurn,

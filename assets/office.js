@@ -124,6 +124,8 @@
       id: item.id,
       message: typeof item.message === 'string' ? item.message : '',
       source: item.source || 'web',
+      /* 누가 쓴 메시지인지(me|pickle|muse). 모르는 값은 chat.js가 '나'로 그립니다. */
+      sender: typeof item.sender === 'string' ? item.sender : 'me',
       status: item.status === 'done' ? 'done' : 'pending',
       reply: typeof item.reply === 'string' && item.reply.length ? item.reply : null,
       created_at: item.created_at || new Date().toISOString(),
@@ -241,6 +243,7 @@
         id: data && data.id ? data.id : 'local-' + Date.now(),
         message: message,
         source: source,
+        sender: 'me',
         status: 'pending',
         reply: null,
         created_at: (data && data.created_at) || new Date().toISOString(),

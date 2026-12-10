@@ -331,6 +331,7 @@
         id: id,
         message: message,
         source: 'agent-room',
+        sender: 'me',
         status: 'pending',
         reply: null,
         created_at: (data && data.created_at) || new Date().toISOString(),

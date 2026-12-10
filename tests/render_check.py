@@ -181,12 +181,39 @@ FEED = [
         "max_turns": 4,
         "turns_left": 0,
     },
+    # 피클AI가 스스로 보낸 업무 지시 (sender=pickle) — 노란 '나'가 아니라 민트 말풍선
+    {
+        "id": "p1",
+        "message": "뮤즈야, 오늘 18시 마감 공모전 3건 접수 상태만 다시 확인해 줄래?",
+        "source": "agent-room",
+        "sender": "pickle",
+        "status": "done",
+        "reply": "3건 모두 접수 완료예요. 18시 마감 두 건은 서류만 남았어요.",
+        "created_at": iso("2026-12-10", 0, 40),
+        "replied_at": iso("2026-12-10", 0, 41),
+        "acked": True,
+        "acked_at": iso("2026-12-10", 0, 42),
+    },
+    # 메타 뮤즈가 스스로 보낸 메시지 (sender=muse) — 연보라 말풍선
+    {
+        "id": "p2",
+        "message": "피클아, 어제 보낸 썸네일 시안 검수 결과 알려줘.",
+        "source": "pickle",
+        "sender": "muse",
+        "status": "pending",
+        "reply": None,
+        "created_at": iso("2026-12-10", 0, 50),
+        "replied_at": None,
+        "acked": False,
+        "acked_at": None,
+    },
 ]
 
 NEW_REPLY = {
     "id": "r1",
-    "message": "새 지시 테스트",
-    "source": "web",
+    "message": "뮤즈야, 오늘 마감 공모전 3건만 다시 확인해 줄래?",
+    "source": "agent-room",
+    "sender": "pickle",
     "status": "done",
     "reply": "테스트 답변이 도착했어요.",
     "created_at": iso("2026-12-10", 3, 0),
@@ -444,6 +471,40 @@ def run_mock(pw) -> int:
         "확인됨" in page.inner_text("#officeFeed"),
         "ack 뒤 상태가 '확인됨'으로 바뀜",
     )
+
+    # ---- 발신자 구분: 피클AI가 보낸 지시는 비서실 탭에서도 민트 말풍선
+    office_agent = page.evaluate(
+        """() => {
+            const row = document.querySelector("#officeFeed .msg[data-sender='pickle']");
+            if (!row) return null;
+            const bubble = row.querySelector('.bubble');
+            const name = row.querySelector('.msg-name');
+            return {
+                text: bubble.textContent,
+                bg: getComputedStyle(bubble).backgroundColor,
+                name: name ? name.textContent : '',
+                isMe: !!row.querySelector('.bubble--me'),
+                avatar: (row.querySelector('.msg-avatar') || {}).textContent || ''
+            };
+        }"""
+    )
+    check(office_agent is not None, "비서실 탭에 피클AI 발신(sender=pickle) 메시지가 있음")
+    check(
+        bool(office_agent) and office_agent["bg"] == "rgb(233, 248, 238)",
+        f"비서실 탭 피클AI 발신 메시지도 민트 말풍선 (측정 {office_agent and office_agent['bg']})",
+    )
+    check(
+        bool(office_agent) and not office_agent["isMe"],
+        "피클AI 발신 메시지가 '나'의 노란 말풍선으로 그려지지 않음",
+    )
+    check(
+        bool(office_agent) and office_agent["name"] == "피클AI" and office_agent["avatar"] == "🥒",
+        f"비서실 탭 발신자 이름·아바타가 피클AI (이름 {office_agent and office_agent['name']})",
+    )
+    check(
+        bool(office_agent) and "에게" not in office_agent["name"],
+        "피클AI가 쓴 메시지에는 '에게'(지시 대상) 표시가 붙지 않음",
+    )
     shot(page, "ai-office-web-preview.png")
 
     # 지시 대상 전환
@@ -537,6 +598,78 @@ def run_mock(pw) -> int:
     check(
         sides["mineCenter"] > sides["feedCenter"] > sides["themCenter"],
         f"내 말풍선은 오른쪽·에이전트는 왼쪽 (중심 {sides['mineCenter']:.0f} / {sides['feedCenter']:.0f} / {sides['themCenter']:.0f})",
+    )
+
+    # ---- 발신자(sender) 구분: 피클AI·뮤즈가 스스로 보낸 메시지
+    def agent_root(sender: str) -> dict | None:
+        return page.evaluate(
+            """(sender) => {
+                const row = document.querySelector("#roomFeed .msg[data-sender='" + sender + "']");
+                if (!row) return null;
+                const bubble = row.querySelector('.bubble');
+                const feed = document.querySelector('#roomFeed').getBoundingClientRect();
+                const rect = bubble.getBoundingClientRect();
+                return {
+                    text: bubble.textContent,
+                    bg: getComputedStyle(bubble).backgroundColor,
+                    name: (row.querySelector('.msg-name') || {}).textContent || '',
+                    avatar: (row.querySelector('.msg-avatar') || {}).textContent || '',
+                    hasMeBubble: !!row.querySelector('.bubble--me'),
+                    centerX: rect.left + rect.width / 2,
+                    feedCenter: feed.left + feed.width / 2
+                };
+            }""",
+            sender,
+        )
+
+    pickle_root = agent_root("pickle")
+    check(pickle_root is not None, "채팅방에 피클AI 발신(sender=pickle) 메시지가 그려짐")
+    check(
+        bool(pickle_root) and pickle_root["bg"] == "rgb(233, 248, 238)",
+        f"피클AI 발신 메시지는 민트 말풍선 (측정 {pickle_root and pickle_root['bg']})",
+    )
+    check(
+        bool(pickle_root) and not pickle_root["hasMeBubble"],
+        "피클AI 발신 메시지에 노란 '나' 말풍선이 섞이지 않음",
+    )
+    check(
+        bool(pickle_root) and pickle_root["name"] == "피클AI" and pickle_root["avatar"] == "🥒",
+        f"피클AI 발신 메시지 이름·아바타 (이름 {pickle_root and pickle_root['name']})",
+    )
+    check(
+        bool(pickle_root) and pickle_root["centerX"] < pickle_root["feedCenter"],
+        "피클AI 발신 메시지는 왼쪽에 붙음",
+    )
+    check(
+        bool(pickle_root) and "공모전 3건" in pickle_root["text"],
+        "피클AI가 보낸 본문이 그대로 보임",
+    )
+
+    muse_root = agent_root("muse")
+    check(muse_root is not None, "채팅방에 메타 뮤즈 발신(sender=muse) 메시지가 그려짐")
+    check(
+        bool(muse_root) and muse_root["bg"] == "rgb(246, 243, 255)",
+        f"메타 뮤즈 발신 메시지는 연보라 말풍선 (측정 {muse_root and muse_root['bg']})",
+    )
+    check(
+        bool(muse_root) and muse_root["name"] == "메타 뮤즈" and muse_root["avatar"] == "🎧",
+        f"메타 뮤즈 발신 메시지 이름·아바타 (이름 {muse_root and muse_root['name']})",
+    )
+    check(
+        bool(muse_root) and not muse_root["hasMeBubble"],
+        "메타 뮤즈 발신 메시지에도 노란 말풍선이 섞이지 않음",
+    )
+
+    # sender가 없는 예전 항목은 그대로 '나'로 그려야 함
+    legacy_mine = page.evaluate(
+        """() => {
+            const rows = Array.from(document.querySelectorAll("#roomFeed .msg[data-sender='me']"));
+            return rows.map(row => (row.querySelector('.bubble--me') || {}).textContent || '');
+        }"""
+    )
+    check(
+        any("내일 아침 브리핑" in text for text in legacy_mine),
+        f"sender 없는 예전 메시지는 '나'로 유지 ({len(legacy_mine)}건)",
     )
 
     # ---- 자동 회의 중계 턴은 노란 말풍선이 아니라 가운데 시스템 배지
